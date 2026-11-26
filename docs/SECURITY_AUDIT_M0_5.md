@@ -1,5 +1,9 @@
 # Security audit — M0.5 (2026-11-21)
 
+> **Dated record (2026-11-21).** The M1 decisions it lists as open — D1–D8, M1b and the proxy
+> question — were decided on 2026-11-26: see [DECISIONS.md](DECISIONS.md) ADR-022–029 and
+> [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md). The findings and evidence below are unchanged.
+
 ## Methodology
 
 - **Scope:** every source file in `src/` and `scripts/`, the CI workflow, `package.json`,

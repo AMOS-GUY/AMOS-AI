@@ -8,12 +8,18 @@ _adopted (M0)_ means it is implemented and the owner can still overturn it.
 No microservices, broker or containers. One Node process owns state and side effects; web UI and CLI
 are clients over localhost HTTP + SSE. Simpler to secure, deploy and debug on one laptop.
 
+_2026-11-26:_ still **proposed**. ADR-024 (built-in HTTP layer) assumes this local service exists,
+and ADR-022 makes the CLI its only M1 client. The service-plus-client split itself has not been
+approved; it is listed as an open owner confirmation in M1_LAUNCH_GATE.
+
 ## ADR-002 TypeScript on Node 24 LTS; root package now, `web/` workspace in M1 — adopted (M0)
 
 Matches the owner's preference, the MCP SDK and REA. _Revised during M0:_ the original "two
 workspaces (`apps/server`, `apps/web`)" layout was replaced by "the repository root is the server
 package; `web/` is added as an npm workspace in M1". With no UI yet, a workspace layout added
 configuration without benefit, and this layout means no code moves when the UI arrives.
+_2026-11-26:_ the `web/` workspace is no longer M1 work. The GUI is deferred (ADR-022), so it is
+added only when a UI milestone is approved.
 
 ## ADR-003 SQLite via built-in `node:sqlite` — adopted (M0), with a caveat
 
@@ -26,18 +32,29 @@ still change between Node releases. Mitigation: only `src/storage/` imports it, 
 tests run on every platform; if it breaks, `better-sqlite3` is the fallback (at the cost of a native
 addon). Not yet verified on Linux.
 
-## ADR-004 Static React + Vite UI, not Next.js — proposed
+## ADR-004 Static React + Vite UI, not Next.js — deferred (2026-11-26)
 
 `amosd` is the backend; SSR isn't needed; static files deploy offline.
+_Deferred together with the GUI (ADR-022)._ To be decided when a UI milestone is approved, together
+with browser authentication (former D3).
 
 ## ADR-005 OpenAI-compatible adapter first — proposed
 
 Covers Qwen (Model Studio compatible mode), DeepSeek and Ollama with one adapter. Internal message
 format stays vendor-neutral. Capabilities per model are config data (`src/core/provider.ts`).
+_2026-11-26:_ the provider set and the provider abstraction are owner-approved (ADR-027). Whether
+all three are served by **one OpenAI-compatible adapter** is still **proposed**; it is the
+recommended implementation of ADR-027, pending your confirmation.
 
-## ADR-006 Policy enforced in code; model output is untrusted — proposed
+## ADR-006 Policy enforced in code; model output is untrusted — adopted (2026-11-26)
 
 See THREAT_MODEL.md. Non-negotiable.
+_Owner-approved 2026-11-26_ through the privacy policy (ADR-028):
+
+- privacy and egress enforcement belong in the AMOS execution/control layer, not only in provider
+  code;
+- model outputs, external content and tool results are never trusted instructions;
+- existing security controls are never weakened to simplify implementation.
 
 ## ADR-007 No Docker requirement; bubblewrap for Linux sandboxing — proposed
 
@@ -162,7 +179,7 @@ between file creation and `chmod`. Files are kept `0600` as defence in depth.
 Node 24 can route `fetch` through `HTTP_PROXY` when `NODE_USE_ENV_PROXY=1` or `--use-env-proxy` is
 set. In that mode it tunnels even plain-http `127.0.0.1` requests through the proxy (reproduced in
 `tests/env-proxy.test.ts`). That would move `local_only` traffic to local models through the proxy
-and break offline mode's loopback-only guarantee. Until proxy support is deliberately designed (D8),
+and break offline mode's loopback-only guarantee. Until proxy support is deliberately designed (D8 — decided 2026-11-26: none in M1, ADR-026),
 the transport fails closed: it refuses every request in that mode, and `amos doctor` reports it as
 FAIL. Plain proxy variables without the mode are ignored by Node's fetch and are harmless.
 Re-evaluate on Node upgrades.
@@ -174,3 +191,137 @@ platform packages. Setting `ignore-scripts` in `.npmrc` means a compromised futu
 run code during `npm ci`, while `npm run <script>` keeps working. Verified with a clean `npm ci` and
 `npm run check` in a fresh worktree. If a future dependency genuinely needs an install script, that
 needs its own decision.
+
+---
+
+The following records are **owner-approved M1 decisions (2026-11-26)**. They state policy and
+design. **None of them is implemented yet**; implementation is M1 work.
+
+## ADR-022 CLI-first; GUI deferred (D1) — adopted (2026-11-26)
+
+M1 is command-line only (`amos chat` and related commands). There is no web dashboard or other GUI
+in M1, and no `web/` workspace. The former "M1b — web UI" is removed from M1 and deferred to an
+unscheduled later milestone. When one is approved, it brings ADR-004 (React + Vite) and browser
+authentication (former D3) with it. Supersedes the M1a/M1b split as recommended in M1_READINESS.
+
+## ADR-023 One task per user message (D4) — adopted (2026-11-26)
+
+Each user message that triggers model work creates exactly one task (`task_…`), linked to its
+conversation (`conv_…`). The task is the unit of budgets, cancellation, recovery and audit, using
+the existing state machine in `src/core/task.ts`. Not in M1: autonomous multi-task orchestration,
+sub-agents, background task chains, or tasks that spawn tasks.
+
+## ADR-024 Lightweight built-in HTTP layer (D6) — adopted (2026-11-26)
+
+`amosd`'s local API uses Node's built-in `node:http` with a small in-repo router, not a framework.
+A framework dependency (e.g. Hono) needs a compelling architectural reason **and** a separate owner
+approval.
+
+The local API keeps its existing constraints:
+
+- loopback binding only (already schema-enforced);
+- bearer token;
+- `Host`/`Origin` checks.
+
+Outbound HTTP is unaffected: it stays in `src/net/http.ts` (ADR-017). This decision presumes the
+local service of ADR-001, which is still awaiting confirmation.
+
+## ADR-025 Configurable model defaults file (D7) — adopted (2026-11-26)
+
+AMOS ships a model defaults file, data and not code: capability values per known model, using
+`modelCapabilitiesSchema`, with conservative values. `config.yaml` overrides it. Model selection
+(which provider/model a task uses) is configuration; nothing in the core names a specific model.
+Values taken from provider documentation are marked unverified until checked. It must not carry
+prices; see ADR-029.
+
+## ADR-026 No proxy support in M1 (D8) — adopted (2026-11-26)
+
+M1 makes direct connections only. AMOS must not silently rely on environment proxy configuration.
+The M0.5 protection stays exactly as it is (ADR-020): the transport refuses every request while
+Node's env-proxy mode is on, and `amos doctor` reports it. Plain `HTTP(S)_PROXY` variables remain
+ignored. Adding proxy support later needs a new decision, and local providers must never be proxied.
+
+## ADR-027 M1 providers: DeepSeek, Alibaba Model Studio (Qwen), Ollama — adopted (2026-11-26)
+
+M1 supports exactly these three provider families. Requirements:
+
+- the core stays provider-independent, and provider-specific code lives behind the provider
+  abstraction (ARCHITECTURE §8);
+- which provider and model a task uses is configuration;
+- **no provider implementation may bypass the egress gate or the transport**: bodies go only
+  through `EgressGate.authorizeForProvider` and `HttpClient` (ADR-017, enforced by the boundary
+  test);
+- local models (Ollama) remain the preferred option for privacy-sensitive and offline work.
+
+Not decided here: whether one OpenAI-compatible adapter serves all three (ADR-005, proposed). Not
+verified: authenticated access, capabilities and pricing of the two cloud providers (the probe
+reached them unauthenticated only).
+
+## ADR-028 Privacy classification policy — adopted (2026-11-26)
+
+Confirms ADR-015 and ADR-016, which already implement this, as owner policy:
+
+| Classification | Policy                                                                          | Implemented today?                                                          |
+| -------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `local_only`   | Never transmitted to cloud providers                                            | Yes: `decideEgress` and the gate deny it for every `cloud` provider         |
+| `personal`     | Cloud transmission only with explicit authorisation under the configured policy | Yes: requires the provider's `privacy.allowPersonalData: true` (no default) |
+| `public`       | Eligible for cloud processing, still through the egress gate                    | Yes: the gate still applies the enabled check and the secret scan           |
+| unclassified   | Treated as `local_only`                                                         | Yes: `DEFAULT_UNCLASSIFIED_LABEL`; `public` is rejected as a default        |
+
+"Unclassified" is not a fourth stored label. It is data without a label, and it receives
+`local_only`.
+
+Enforcement belongs in the AMOS execution/control layer (the gate and the transport), never only
+in provider code (ADR-006). The **M1 work** is to apply the gate to real provider calls and to label
+every stored message. No new privacy engine is needed.
+
+## ADR-029 Ultra-budget policy — adopted (2026-11-26)
+
+Approved defaults, all configurable:
+
+| Limit                           |                    Default |
+| ------------------------------- | -------------------------: |
+| Maximum context per task        |               8,000 tokens |
+| Maximum output per task         |               1,500 tokens |
+| Maximum estimated cost per task |                      $0.05 |
+| Daily cloud budget              |                      $0.10 |
+| Monthly cloud budget            |                      $2.00 |
+| Cloud usage                     | Opt-in (off until enabled) |
+| Local inference                 |                  Preferred |
+
+Rules (M1 implements them; none exists yet):
+
+1. **Cloud is opt-in.** With the default configuration no cloud request is possible. A provider
+   entry alone does not enable cloud use; an explicit opt-in setting does.
+2. **Local first.** When a suitable local model is configured, it is used. AMOS **never silently
+   switches** from a local model to a paid cloud provider: a local failure fails the task, unless
+   you have explicitly allowed cloud fallback, and the task then reports which provider answered.
+3. **Budgets block, they don't warn.** Before each cloud request AMOS computes a worst-case cost
+   (input tokens, estimated conservatively, plus the full output allowance, at the configured price).
+   If that would exceed the remaining task, daily or monthly budget, the request is refused and the
+   task ends `failed` with reason `budget`. After each request, actual reported usage is recorded
+   against the budgets.
+4. **No false precision.** Costs are estimates. If a model has no configured price, or the provider
+   returns no usage data, the cost is unknown, and **unknown cost under a money budget is treated as
+   over budget** (fail closed). Reports label estimates as estimates.
+5. **Prices are owner-entered configuration with an "as of" date**, never hard-coded in the core or
+   in the model defaults file (ADR-025). Provider prices change without notice.
+6. **Recommended additional safeguard:** set a spending limit or a small prepaid balance in each
+   provider's own console, where the provider offers one. AMOS's budget is a second line of defence,
+   not a guarantee.
+
+Interpretation recorded here, to confirm or correct:
+
+- **Context limit:** the input tokens of any single model request in the task.
+- **Output limit:** total generated tokens across the task.
+- **Token limits** apply to local models too, which bounds CPU time. Money limits apply to cloud
+  only.
+
+Known limitations, documented rather than hidden:
+
+- Token estimates before a request are approximate, and Chinese text has a very different
+  tokens-per-character ratio from English.
+- Providers may bill cached input, reasoning tokens or minimum charges differently from the simple
+  model.
+- Cloud providers may price in a currency other than USD.
+- An 8,000-token context and a 1,500-token output limit can truncate reasoning-heavy answers.

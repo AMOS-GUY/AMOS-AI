@@ -1,88 +1,125 @@
-# M1 launch gate (2026-11-21)
+# M1 launch gate
 
-## Recommendation: **CONDITIONAL GO**
+_Updated 2026-11-26 with the owner-approved M1 decisions (ADR-022 … ADR-029). The original M0.5
+version is in git history (`fbe88cf`)._
 
-**M1a can start once the five "before any M1 code" items below are settled.** Those items are your
-decisions plus one re-run of the tests on the laptop. Nothing technical blocks M1a: the security
-foundations it builds on exist, are tested, and passed on Linux (as reported from the laptop and in
-Ubuntu CI).
+## Recommendation: **CONDITIONAL GO — ready for M1a implementation planning**
 
-Two kinds of work stay **blocked** behind conditions of their own:
+The documentation is consistent and the decisions M1 depends on are recorded. M1 implementation can
+start once **one architecture confirmation** is given (C1 below). Two more confirmations (C2, C3) are
+needed before the provider adapter and the budget component, respectively.
 
-- the web UI (M1b), until browser authentication (D3) is decided;
-- any tool beyond an in-memory no-op, until the M2 policy engine exists.
+Nothing here has been implemented, and no provider integration, benchmark or authenticated request
+has been done.
 
-Why not plain GO: the provider order, privacy permissions and budgets are yours to set; D1/D4/D6/D7
-shape M1's code; and the M0.5 changes have not yet been re-run on Linux.
+## What M1 is now (owner-approved)
 
-Why not NO-GO: there is no unresolved critical or high finding, the Linux prerequisites are met, the
-privacy/egress/transport chain that M1's provider adapter must use is implemented and tested, and
-every provider endpoint M1 needs is reachable directly.
+**M1 = M1a: a CLI-first agent core.** No GUI or web dashboard is part of M1 (ADR-022).
 
-## M1 objectives (from ROADMAP, with the recommended D1 split)
+| Area       | Approved decision                                                                                                                                                      | Record                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Interface  | CLI-first; GUI deferred and unscheduled                                                                                                                                | ADR-022 (D1)          |
+| Task model | One task per user message; no multi-task orchestration                                                                                                                 | ADR-023 (D4)          |
+| Local API  | Built-in `node:http` + small router; no framework without a separate approval                                                                                          | ADR-024 (D6)          |
+| Models     | Shipped, configurable model defaults file; selection is configuration                                                                                                  | ADR-025 (D7)          |
+| Proxy      | None in M1; the M0.5 env-proxy refusal stays                                                                                                                           | ADR-026 (D8), ADR-020 |
+| Providers  | DeepSeek, Alibaba Model Studio (Qwen), Ollama, behind a provider abstraction, never bypassing the gate                                                                 | ADR-027               |
+| Privacy    | `local_only` never to cloud; `personal` only with explicit authorisation; `public` still through the gate; unclassified = `local_only`                                 | ADR-028, ADR-006      |
+| Budget     | 8,000-token context, 1,500-token output, $0.05/task, $0.10/day, $2.00/month; cloud opt-in; local preferred; no silent cloud fallback; fail closed when cost is unknown | ADR-029               |
 
-**M1a — agent core, CLI first:**
+M1 scope:
 
-- `amosd` on loopback with token auth;
-- the `openai-compatible` provider adapter and router;
-- conversations and tasks in SQLite;
-- an agent loop with a no-op tool only;
-- streaming, cancellation and budgets;
-- a usage ledger and audit log;
-- `amos chat`.
+- `amosd` on loopback (subject to C1) with token auth;
+- `amos chat` and related CLI commands;
+- the provider abstraction with DeepSeek, Model Studio and Ollama;
+- conversations and tasks in SQLite (one task per message);
+- an agent loop with an in-memory no-op tool only;
+- streaming and cancellation;
+- token and cost budgets;
+- a usage ledger and audit log.
 
-**M1b — web UI:** React + Vite, after D3.
+## Already implemented (M0–M0.5) that M1 builds on
 
-## Preconditions
+- Egress gate with provider policy (`allowPersonalData` required) and clearances.
+- Secret-value scan of outbound bodies.
+- The single HTTP transport, with:
+  - enforced timeouts;
+  - offline mode (loopback only);
+  - no redirects;
+  - env-proxy refusal;
+  - URL-credential refusal.
+- Conservative privacy defaults.
+- Private storage.
+- Task state machine.
+- Strict config.
+- `amos doctor`.
+- Boundary tests.
 
-### Before any M1 code
+Verified on Windows and in Ubuntu CI (run 44813260562 for `fbe88cf`). On the laptop, you report
+validating the M0.5 commits (2026-11-26; no counts were provided, so none are recorded).
 
-| #   | Precondition                                                                                                                                           | Owner?           | Status                                    |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- | ----------------------------------------- |
-| P1  | Approve or amend ADR-001 (single `amosd` + thin clients), ADR-005 (OpenAI-compatible adapter first), ADR-006 (policy in code)                          | you              | open                                      |
-| P2  | Decide D1 (M1a/M1b split), D4 (one task per user turn), D6 (`node:http` vs Hono), D7 (model presets file), D8 (no proxy in M1 — see PROVIDER_STRATEGY) | you              | open; recommendations in M1_READINESS     |
-| P3  | Choose providers: Ollama + which cloud account(s); `privacy.allowPersonalData` per provider; token budgets                                             | you              | open; see PROVIDER_STRATEGY               |
-| P4  | Re-run `npm run check` on the laptop after pushing the M0.5 commits (expect 261 passed / 1 skipped)                                                    | you (push + run) | open                                      |
-| P5  | Confirm the M0.1 privacy choices (unclassified = `local_only`; `allowPersonalData` required)                                                           | you              | open (implemented, awaiting confirmation) |
+## Open owner confirmations
 
-### Recommended before M1 code (not blocking)
+| #      | Confirmation                                                                                                                                                                                                                                         | Blocks                                             | Recommendation                                                                                                                                                                                                                                                 |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **C1** | ADR-001: a local service (`amosd`) with the CLI as a client over loopback HTTP, rather than the CLI running everything in-process. ADR-024 (built-in HTTP layer) already presumes the service.                                                       | **Any M1 code** (it decides the process structure) | Confirm ADR-001. The alternative, an in-process CLI with no local listener, is simpler and has a smaller attack surface for a CLI-only M1, but it would mean reworking the structure when a GUI arrives. If you prefer it, ADR-024 becomes unnecessary for M1. |
+| **C2** | ADR-005: one OpenAI-compatible adapter for all three providers                                                                                                                                                                                       | The provider component                             | Confirm. All three speak that API, so one adapter means one code path through the gate                                                                                                                                                                         |
+| **C3** | ADR-029 details: (a) the interpretation of "context per task" (per request) and "output per task" (task total), with token limits also applying to local models; (b) prices entered by you in USD with an "as of" date, with unknown price = blocked | The budget component                               | Confirm (a) and (b). Provider billing currencies are unverified, and a provider may bill in CNY, which you would convert when entering prices                                                                                                                  |
 
-- Upgrade the dev PC's Node from 24.18.0 to 24.22.3 (security releases), then raise `.nvmrc`,
-  `engines` and the doctor minimum together.
-- Pin CI actions by SHA (SEC-06).
+Configuration choices needed before _testing_ (not before coding):
 
-### Before specific M1 components
+- which cloud account(s) you will use;
+- `privacy.allowPersonalData` for each provider (default stance: `false`);
+- prices for each cloud model you enable;
+- which local model to pull into Ollama.
 
-| Component                                 | Must exist first                                                                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| First persisted user data (conversations) | SEC-02 fix (parent-directory check), POSIX test run on Linux; `secure_delete` decision for content tables                            |
-| Provider adapter                          | Reviewed against SEC-07 rules (bodies only from `contents`, no data in URLs, key only in `Authorization`)                            |
-| Local API (`amosd`)                       | `Host`/`Origin` checks, bearer token in a `0600` file in the private config dir, schema-enforced loopback binding (already enforced) |
-| Web UI (M1b)                              | D3 decided (recommended: one-time code exchanged for an `HttpOnly` `SameSite=Strict` cookie), ADR-004 approved                       |
-| Any tool other than the in-memory no-op   | M2 policy engine; until then the registry refuses tools with effects (M1_READINESS)                                                  |
+## Prerequisites before specific M1 components
 
-## Prerequisites by area
+| Component                               | Must exist first                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First persisted user data               | SEC-02 fix (parent-directory check) with a POSIX test, run on Linux; labels stored with every message (ADR-028); a `secure_delete` decision for content tables |
+| Provider adapter                        | C2; follow the SEC-07 rules: bodies only from declared `contents`, no data in URLs, API key only in `Authorization` via `SecretStore.require`                  |
+| Budget enforcement                      | C3; prices configured; cloud opt-in switch defaulting to off (ADR-029 rule 1)                                                                                  |
+| Cloud fallback                          | Off by default; never local → cloud without explicit configuration; the task reports which provider answered                                                   |
+| Local API (`amosd`)                     | C1; `Host`/`Origin` checks; bearer token in a `0600` file in the private config dir; single-instance lock                                                      |
+| Any tool other than the in-memory no-op | The M2 policy engine; until then the tool registry refuses effectful tools in code                                                                             |
 
-| Area           | State                                                                                         | Evidence                             |
-| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Architecture   | Coherent; M1 shape fixed by existing gate and transport                                       | ARCHITECTURE §3/§8/§10, M1_READINESS |
-| Security       | No open critical/high/medium findings; 2 low open (SEC-02, SEC-06)                            | SECURITY_AUDIT_M0_5                  |
-| Linux          | Node 24.22.3, bwrap and userns working, M0.1 suite passed (reported)                          | LINUX_VALIDATION                     |
-| Providers      | DeepSeek and Model Studio reachable unauthenticated; Ollama running locally; Anthropic denied | PROVIDER_STRATEGY                    |
-| Tool execution | Not started by design (M2)                                                                    | ROADMAP                              |
-| Sandbox        | Prerequisites present on the laptop; AMOS integration does not exist (M2)                     | LINUX_VALIDATION                     |
+## Unverified technical dependencies
 
-## M1a acceptance criteria
+Documented, not assumed:
 
-These extend ROADMAP M1.
+- **Providers:**
+  - authenticated access, model names and tool-calling behaviour for DeepSeek and Model Studio (the
+    probe reached them only unauthenticated: 401);
+  - their pricing and billing currency;
+  - whether usage data is reported in streaming responses.
+- **Local models:** speed and tool-calling quality on the laptop (unmeasured).
+- **Node:** `node:sqlite` stability (release candidate in Node 24, ADR-003).
+- **Dev environment:** the dev PC still runs Node 24.18.0, while the laptop and CI run 24.22.x.
 
-- [ ] **Streaming, local:** chat streams end-to-end from local Ollama, including in offline mode
-      (manual check recorded).
-- [ ] **Streaming, cloud:** chat streams from one cloud provider with your key (manual, recorded,
-      with a budget in place).
-- [ ] **Egress path is unavoidable:** every provider request goes through `authorizeForProvider` and
-      `HttpClient`. The boundary test still passes, and a new test shows that `local_only` data never
-      reaches a fake cloud provider, including through fallback.
+## Security limitations carried into M1
+
+- **SEC-02 (Low, open):** the data directory's parent is not checked.
+- **SEC-06 (Low, open):** CI actions are pinned by tag, not by SHA.
+- **SEC-07 (Info):** the gate trusts the adapter's body builder, and `GET` URLs could carry data
+  (code-review rules).
+- **Budgets are estimates:** the per-provider console limits (ADR-029 rule 6) are the backstop.
+
+## M1 acceptance criteria
+
+- [ ] **Local:** chat streams end-to-end from Ollama, including in offline mode (manual, recorded).
+- [ ] **Cloud opt-in:** with the default configuration, no cloud request is possible (test). After
+      opting in and configuring a price, chat streams from one cloud provider (manual, recorded).
+- [ ] **No silent fallback:** a local failure never falls back to cloud unless that is explicitly
+      configured (test).
+- [ ] **Budgets:**
+  - a request whose worst-case cost exceeds the task, daily or monthly budget is refused before
+    sending (tests for each);
+  - an unknown price or missing usage counts as over budget (test);
+  - the 8,000/1,500 token limits are enforced (tests).
+- [ ] **Egress path:** every provider request goes through `authorizeForProvider` and `HttpClient`.
+      The boundary test passes, and `local_only` data never reaches a fake cloud provider, including
+      through fallback.
 - [ ] **Adapter behaviour (fake server tests):**
   - streaming;
   - tool-call fragment accumulation;
@@ -91,18 +128,23 @@ These extend ROADMAP M1.
   - retry only before the first byte;
   - `Retry-After`;
   - circuit breaker.
-- [ ] **Budgets:** per-task and per-day token budgets are enforced before and after each call, and
-      exceeding one ends the task `failed` (reason `budget`).
-- [ ] **Persistence and recovery:** tasks and conversations survive a restart; `running` becomes
-      `interrupted`, never resumed silently.
-- [ ] **Cancellation:** stops a stream within 2 s; the kill switch is persisted.
-- [ ] **API security:** requests without the token, or with a foreign `Origin`/`Host`, are rejected.
-- [ ] **Secrets and logging:** no secret appears in logs, the audit log or errors (tests);
-      `amos.log` has a single writer (`amosd`).
-- [ ] **Data files:** private on POSIX (re-verified on the laptop).
+- [ ] **One task per message:**
+  - tasks survive a restart;
+  - `running` becomes `interrupted` and is never silently resumed;
+  - cancellation stops a stream within 2 s;
+  - the kill switch is persisted.
+- [ ] **API security** (if C1 is confirmed): requests without the token, or with a foreign
+      `Origin`/`Host`, are rejected.
+- [ ] **Secrets and logging:** no secret appears in logs, the audit log or errors; `amos.log` has a
+      single writer.
 - [ ] **Full suite:** `npm run check` passes on Windows, in Ubuntu CI and on the laptop.
 
 ## Not in M1
 
-Real tools, the sandbox, MCP/REA, memory/RAG, document workers, remote access and the web UI
-(M1b).
+- GUI or web dashboard (ADR-022);
+- proxy support (ADR-026);
+- real tools and the sandbox (M2);
+- MCP/REA (M3);
+- memory/RAG and document workers (M4);
+- remote access (M5);
+- multi-task orchestration (ADR-023).

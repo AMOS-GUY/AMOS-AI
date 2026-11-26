@@ -112,6 +112,12 @@ proves the endpoint answers; it says nothing about authenticated use. See
 - **Unchanged by these results:** the sandbox and remote-access designs still need decisions and
   implementation.
 
+## M0.5 validation on the laptop (O, 2026-11-26)
+
+You report validating the M0.5 commits (`fbe88cf`) on the laptop. No test counts or output were
+provided, so none are recorded here. If you want the record complete, add the `npm run check`
+summary line (expected: 261 passed, 1 skipped) and the `doctor` proxy line.
+
 ## To re-run after M0.5
 
 The M0.5 commits are local to the dev PC until you push them. After pushing, on the laptop:

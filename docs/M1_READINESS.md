@@ -6,6 +6,10 @@ must be decided before writing M1 code?
 
 ## Verdict
 
+> **Superseded 2026-11-26.** D1–D8 are now decided, approved or deferred; see "Status of every
+> decision" below and [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md) for what remains open (C1–C3). The
+> verdict below is the original 2026-11-20 assessment.
+
 **The foundation is ready. The M1 design is not, yet.** M0's config, secrets, logging, storage
 wrapper, task state machine, capability schema and egress rules are usable as they are. But **eight
 design decisions (D1–D8) are open**, and two of them (D2 privacy approval, D3 browser auth) touch
@@ -122,7 +126,31 @@ a fake cloud provider, even through fallback.
 
 ## Decisions to finalise before M1
 
-### Existing ADRs
+### Status of every decision (2026-11-26)
+
+The tables after this one are the original analysis (2026-11-20) and are kept as the record of the
+options considered. **This table is the current status.**
+
+| Decision                              | Status                                                       | Record           |
+| ------------------------------------- | ------------------------------------------------------------ | ---------------- |
+| D1 Scope                              | **Approved:** CLI-first; GUI deferred, not in M1 (no M1b)    | ADR-022          |
+| D2 Personal data                      | Implemented in M0.1 as option (a); **approved** as policy    | ADR-016, ADR-028 |
+| D3 Browser auth                       | **Deferred** with the GUI                                    | ADR-022          |
+| D4 Task model                         | **Approved:** one task per user message                      | ADR-023          |
+| D5 Connect timeout                    | Implemented in M0.1 as option (b)                            | ADR-018          |
+| D6 HTTP layer                         | **Approved:** built-in `node:http` + small router            | ADR-024          |
+| D7 Model defaults                     | **Approved:** shipped configurable defaults file (no prices) | ADR-025          |
+| D8 Proxy                              | **Approved:** none in M1; env-proxy refusal kept             | ADR-026          |
+| Providers                             | **Approved:** DeepSeek, Model Studio (Qwen), Ollama          | ADR-027          |
+| Budget                                | **Approved:** ultra-budget policy                            | ADR-029          |
+| ADR-001 `amosd` + CLI client          | **Open** — confirmation C1 (M1_LAUNCH_GATE)                  | ADR-001          |
+| ADR-004 React + Vite                  | **Deferred** with the GUI                                    | ADR-004          |
+| ADR-005 One OpenAI-compatible adapter | **Open** — confirmation C2                                   | ADR-005          |
+| ADR-006 Policy in code                | **Approved** (via the privacy policy)                        | ADR-006          |
+| ADR-007 bubblewrap                    | Proposed (M2)                                                | ADR-007          |
+| ADR-008 Release tarball               | Proposed (M2.5)                                              | ADR-008          |
+
+### Existing ADRs (original analysis, 2026-11-20)
 
 | ADR                                        | Needed for M1?                              | Recommendation                                                                                                                                                   |
 | ------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -133,7 +161,7 @@ a fake cloud provider, even through fallback.
 | 007 bubblewrap, no Docker                  | No (M2)                                     | Defer, pending the laptop's `bwrap` userns result.                                                                                                               |
 | 008 Release tarball                        | No (M2.5)                                   | Defer.                                                                                                                                                           |
 
-### New decisions
+### New decisions (original analysis, 2026-11-20)
 
 | #   | Decision                               | Options                                                                                                                                                                | Recommendation                                                                                                                                                                                                                                                                                                   |
 | --- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -148,9 +176,12 @@ a fake cloud provider, even through fallback.
 
 ## Pre-M1 checklist
 
-- [ ] Laptop: LINUX_DEPLOYMENT_CHECKLIST completed, probe results recorded
-- [ ] You: provider accounts chosen (from probe results)
-- [ ] You: approve or amend ADR-001/004/005/006 and D1–D8
-- [ ] You: decide on git email (M0_REVIEW, "Git privacy review")
-- [ ] Optional: M0.1 hardening commit (F5, F6, F9, F10, F11), plus the Node 24.22.3 upgrade (F7)
+- [x] Laptop: checklist completed and probe recorded (LINUX_VALIDATION; owner-reported)
+- [x] Providers chosen: DeepSeek, Model Studio, Ollama (ADR-027); accounts and keys are configuration
+- [x] D1–D8 decided, approved or deferred; ADR-004 deferred, ADR-006 approved
+- [ ] ADR-001 and ADR-005 — confirmations C1 and C2 (M1_LAUNCH_GATE)
+- [ ] ADR-029 interpretation and price entry — confirmation C3
+- [x] Git email: repo-local noreply address since `afc702c` (published history unchanged)
+- [x] M0.1 hardening commit done
+- [ ] Node 24.22.3 on the dev PC (F7) — recommended, owner action
 - [x] F1–F4 fixed in M0.1 (no longer M1 work)

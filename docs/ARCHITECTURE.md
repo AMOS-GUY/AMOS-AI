@@ -1,6 +1,14 @@
 # AMOS AI — Architecture (v0.1, proposal)
 
-Status: **proposal, M0 implemented.** Sections describe the target design; what exists in code today is marked ✅ in §4 and tracked in [STATUS.md](STATUS.md).
+Status: **design document.**
+
+- **Implemented:** M0, M0.1 and M0.5 (marked ✅ in §4).
+- **Owner-approved for M1 (2026-11-26), not yet implemented:** CLI-first, one task per message, a
+  built-in HTTP layer, a model defaults file, no proxy, DeepSeek / Model Studio / Ollama, the privacy
+  policy and the ultra-budget policy ([DECISIONS.md](DECISIONS.md), ADR-022–029).
+- **Everything else** describes the target design.
+
+Current state: [STATUS.md](STATUS.md).
 Companion documents: [ROADMAP.md](ROADMAP.md) · [STATUS.md](STATUS.md) · [THREAT_MODEL.md](THREAT_MODEL.md) · [DECISIONS.md](DECISIONS.md)
 
 ---
@@ -8,7 +16,8 @@ Companion documents: [ROADMAP.md](ROADMAP.md) · [STATUS.md](STATUS.md) · [THRE
 ## 1. Vision analysis
 
 AMOS AI is a **single-user, local-first, tool-using agent** that runs as a background service on a
-Linux Mint laptop and is driven from a local web UI, a CLI, and later a private remote dashboard.
+Linux Mint laptop and is driven from a CLI (M1, ADR-022). A local web UI and, later still, a private
+remote dashboard are deferred until their own milestones are approved.
 
 Three properties shape every design decision:
 
@@ -39,7 +48,7 @@ MCP servers** on top of that core.
 | R6  | **Dev environment ≠ target.** WSL2 Ubuntu is not Linux Mint, and the dev box has a VPN.                                                                                                                    | "Works on my machine"           | CI on Linux, explicit laptop test checklist per milestone (§16), offline/blocked-network tests.                                                                                                  |
 | R7  | **Destructive file operations.**                                                                                                                                                                           | Data loss                       | Backups before every modification, delete = move to AMOS trash, permanent purge only by the owner.                                                                                               |
 | R8  | **Remote access exposes the machine.**                                                                                                                                                                     | Full compromise                 | Postponed to M5; never public; authenticated overlay network only; agent API stays bound to localhost.                                                                                           |
-| R9  | **Cost runaway / infinite loops.**                                                                                                                                                                         | Money, time                     | Per-task step, token, time and spend budgets; usage ledger; kill switch.                                                                                                                         |
+| R9  | **Cost runaway / infinite loops.**                                                                                                                                                                         | Money, time                     | Per-task step, token, time and spend budgets (ADR-029 defaults); cloud opt-in; usage ledger; kill switch.                                                                                        |
 | R10 | **Public GitHub repository.** The repo `AMOS-GUY/AMOS-AI` is public.                                                                                                                                       | Secrets or personal data leaked | `.gitignore` for all runtime data, secret scan in `npm test`, no personal notes/config in the repo, examples only.                                                                               |
 | R11 | **Scope creep / single developer.**                                                                                                                                                                        | Never finishes                  | Strict milestones with acceptance criteria; postpone list (§7).                                                                                                                                  |
 | R12 | **Toolchain drift.** REA needs Node ≥ 24.22.1; the dev box has 24.18. Mint's apt Node is far older.                                                                                                        | Integration breaks              | Pin Node version in `.nvmrc` + `engines`; install Node from the official tarball (or a mirror) on the laptop, not apt.                                                                           |
@@ -53,7 +62,7 @@ UI, CLI, later the remote dashboard) talk to it over a localhost HTTP API with S
 ```
  ┌────────────┐  ┌────────────┐  ┌──────────────────────┐
  │  Web UI    │  │  amos CLI  │  │ Remote dashboard (M5)│
- │ React+Vite │  │            │  │  via Tailscale/SSH   │
+ │ (deferred) │  │  (M1)      │  │  via Tailscale/SSH   │
  └─────┬──────┘  └─────┬──────┘  └──────────┬───────────┘
        │  HTTP + SSE, 127.0.0.1 only, bearer token        │
  ┌─────▼───────────────▼─────────────────────▼───────────┐
@@ -131,8 +140,8 @@ test run in the evidence list is flagged as unverified in the UI.
 ## 4. Directory structure
 
 The **repository root is the server package** (`amosd` + `amos` CLI) and plain folders mark module
-boundaries. The web UI arrives in M1 as one npm workspace (`web/`) nested under the root, so no
-existing code has to move. Split into more packages only for a concrete reason.
+boundaries. A web UI, once a UI milestone is approved (ADR-022), arrives as one npm workspace
+(`web/`) nested under the root, so no existing code has to move. Split into more packages only for a concrete reason.
 
 Folders marked ✅ exist after M0; the rest are created by the milestone shown.
 
@@ -157,7 +166,7 @@ AMOS-AI/
 │   ├── tools/              #    M2 built-in tools
 │   ├── skills/             #    M3 skill loader + registry
 │   └── mcp/                #    M3 MCP client bridge
-├── web/                    #    M1 React + Vite UI (npm workspace)
+├── web/                    #    deferred: UI workspace, only when a UI milestone is approved
 ├── skills/                 # bundled skills (SKILL.md + skill.yaml), e.g. coding/, academic/
 ├── python/                 # optional document-processing workers (M4), JSON over stdio
 ├── config/                 # config.example.yaml — never real secrets
@@ -177,25 +186,25 @@ Runtime data never lives in the repo. It goes to platform directories:
 
 ## 5. Technology evaluation
 
-| Technology                            | Verdict                                    | Reasoning                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **TypeScript + Node.js**              | **Adopt** (Node 24 LTS, pinned)            | Good fit for I/O-heavy orchestration; same language as MCP SDK and REA; runs on Linux/macOS/Windows.                                                                                                                                                                                                                                                                                                   |
-| **SQLite**                            | **Adopt via built-in `node:sqlite`**       | Single file, zero ops. Using Node's built-in module avoids native addons (`better-sqlite3` downloads prebuilt binaries at install, risky on the target network). Wrapped behind a small repository layer so it can be swapped. **M0 finding:** works on Node 24.18 / Windows (SQLite 3.53.1, FTS5, JSON, STRICT, WAL), but Node 24 marks the module _release candidate_ (Stability 1.2) — see ADR-003. |
-| **React**                             | **Adopt** (with Vite)                      | Mature, well known. Vite builds static files that `amosd` serves.                                                                                                                                                                                                                                                                                                                                      |
-| **Next.js**                           | **Reject for now**                         | Server rendering, its own server runtime and routing conventions add weight we don't need; the backend is `amosd`. A static SPA is simpler to deploy offline.                                                                                                                                                                                                                                          |
-| **HTTP framework**                    | **Hono** (or Node `http` if it stays tiny) | Small, no native deps, portable. Streaming via SSE instead of WebSockets: one direction, works through proxies, no extra library.                                                                                                                                                                                                                                                                      |
-| **zod**                               | **Adopt**                                  | Runtime validation for config, API input and tool arguments; generates JSON Schema for tool definitions.                                                                                                                                                                                                                                                                                               |
-| **MCP** (`@modelcontextprotocol/sdk`) | **Adopt in M3**                            | Standard way to plug in REA and other tool servers. AMOS acts as an MCP _client_.                                                                                                                                                                                                                                                                                                                      |
-| **Playwright**                        | **Postpone to M3, use system browser**     | Its default browser download comes from a CDN that may be unreliable on the target; point it at the installed Chromium/Chrome instead.                                                                                                                                                                                                                                                                 |
-| **Ollama**                            | **Adopt as optional local provider**       | OpenAI-compatible endpoint, easy model management. Model pulls may be slow on the target network; plan to transfer model files manually if needed.                                                                                                                                                                                                                                                     |
-| **Python**                            | **Adopt narrowly in M4**                   | Best ecosystem for PDF/DOCX/PPTX extraction. Run as isolated subprocess workers, not as a second server.                                                                                                                                                                                                                                                                                               |
-| **Docker**                            | **Not required**                           | Adds a daemon, root-equivalent group, and registry dependency. Use `bubblewrap` for command sandboxing on Linux; revisit Docker only if a skill truly needs it.                                                                                                                                                                                                                                        |
-| **systemd**                           | **Adopt in M6** (user service)             | Native to Mint; restart-on-failure, logs via journald. launchd plist later for macOS.                                                                                                                                                                                                                                                                                                                  |
-| **Tailscale**                         | **Evaluate in M5**                         | Easiest secure overlay, but its coordination/relay servers may be unreliable from the target network; compare with self-hosted Headscale, or SSH over a reachable relay. Decide with real measurements.                                                                                                                                                                                                |
-| **RustDesk**                          | **Evaluate in M5**                         | For remote _desktop_ only, separate from the agent; self-hosted relay preferred.                                                                                                                                                                                                                                                                                                                       |
-| **Lint/format**                       | **Biome**                                  | One tool for lint + format, fast; fewer dependencies than ESLint + Prettier + plugins.                                                                                                                                                                                                                                                                                                                 |
-| **Tests**                             | **Vitest**                                 | Fast, TypeScript-native.                                                                                                                                                                                                                                                                                                                                                                               |
-| **Package manager**                   | **npm** (already installed)                | pnpm would be one more tool to install on the laptop for no essential gain.                                                                                                                                                                                                                                                                                                                            |
+| Technology                            | Verdict                                      | Reasoning                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **TypeScript + Node.js**              | **Adopt** (Node 24 LTS, pinned)              | Good fit for I/O-heavy orchestration; same language as MCP SDK and REA; runs on Linux/macOS/Windows.                                                                                                                                                                                                                                                                                                   |
+| **SQLite**                            | **Adopt via built-in `node:sqlite`**         | Single file, zero ops. Using Node's built-in module avoids native addons (`better-sqlite3` downloads prebuilt binaries at install, risky on the target network). Wrapped behind a small repository layer so it can be swapped. **M0 finding:** works on Node 24.18 / Windows (SQLite 3.53.1, FTS5, JSON, STRICT, WAL), but Node 24 marks the module _release candidate_ (Stability 1.2) — see ADR-003. |
+| **React**                             | **Deferred** with the GUI (ADR-022, ADR-004) | Mature, well known. Vite builds static files that `amosd` serves. Not part of M1.                                                                                                                                                                                                                                                                                                                      |
+| **Next.js**                           | **Reject for now**                           | Server rendering, its own server runtime and routing conventions add weight we don't need; the backend is `amosd`. A static SPA is simpler to deploy offline.                                                                                                                                                                                                                                          |
+| **HTTP framework**                    | **Hono** (or Node `http` if it stays tiny)   | Small, no native deps, portable. Streaming via SSE instead of WebSockets: one direction, works through proxies, no extra library.                                                                                                                                                                                                                                                                      |
+| **zod**                               | **Adopt**                                    | Runtime validation for config, API input and tool arguments; generates JSON Schema for tool definitions.                                                                                                                                                                                                                                                                                               |
+| **MCP** (`@modelcontextprotocol/sdk`) | **Adopt in M3**                              | Standard way to plug in REA and other tool servers. AMOS acts as an MCP _client_.                                                                                                                                                                                                                                                                                                                      |
+| **Playwright**                        | **Postpone to M3, use system browser**       | Its default browser download comes from a CDN that may be unreliable on the target; point it at the installed Chromium/Chrome instead.                                                                                                                                                                                                                                                                 |
+| **Ollama**                            | **Adopt as optional local provider**         | OpenAI-compatible endpoint, easy model management. Model pulls may be slow on the target network; plan to transfer model files manually if needed.                                                                                                                                                                                                                                                     |
+| **Python**                            | **Adopt narrowly in M4**                     | Best ecosystem for PDF/DOCX/PPTX extraction. Run as isolated subprocess workers, not as a second server.                                                                                                                                                                                                                                                                                               |
+| **Docker**                            | **Not required**                             | Adds a daemon, root-equivalent group, and registry dependency. Use `bubblewrap` for command sandboxing on Linux; revisit Docker only if a skill truly needs it.                                                                                                                                                                                                                                        |
+| **systemd**                           | **Adopt in M6** (user service)               | Native to Mint; restart-on-failure, logs via journald. launchd plist later for macOS.                                                                                                                                                                                                                                                                                                                  |
+| **Tailscale**                         | **Evaluate in M5**                           | Easiest secure overlay, but its coordination/relay servers may be unreliable from the target network; compare with self-hosted Headscale, or SSH over a reachable relay. Decide with real measurements.                                                                                                                                                                                                |
+| **RustDesk**                          | **Evaluate in M5**                           | For remote _desktop_ only, separate from the agent; self-hosted relay preferred.                                                                                                                                                                                                                                                                                                                       |
+| **Lint/format**                       | **Biome**                                    | One tool for lint + format, fast; fewer dependencies than ESLint + Prettier + plugins.                                                                                                                                                                                                                                                                                                                 |
+| **Tests**                             | **Vitest**                                   | Fast, TypeScript-native.                                                                                                                                                                                                                                                                                                                                                                               |
+| **Package manager**                   | **npm** (already installed)                  | pnpm would be one more tool to install on the laptop for no essential gain.                                                                                                                                                                                                                                                                                                                            |
 
 Dependency rule: every new runtime dependency is recorded in [DECISIONS.md](DECISIONS.md) with a
 reason. Native addons in the core require an explicit decision.
@@ -204,7 +213,7 @@ reason. Native addons in the core require an explicit decision.
 
 The MVA is the end of **M2**: the smallest thing that is genuinely useful _and_ safe.
 
-- Web chat UI and CLI talking to `amosd` on localhost.
+- CLI talking to `amosd` on localhost (CLI-first, ADR-022; no GUI in M1).
 - One OpenAI-compatible provider adapter configured for at least one China-accessible provider plus
   Ollama; streaming; fallback between them.
 - Persistent conversations and tasks in SQLite.
@@ -330,7 +339,15 @@ first (keeping a summary line), then summarise older turns with the current mode
 system prompt, safety rules or the user's current request.
 
 **Usage monitoring.** Every call writes a row to `usage` (provider, model, tokens, latency, cost
-estimate, outcome). Budgets per task and per day are enforced from this ledger.
+estimate, outcome). Budgets are enforced from this ledger under the owner-approved **ultra-budget
+policy (ADR-029, planned for M1)**:
+
+- defaults of 8,000 tokens context and 1,500 tokens output per task, $0.05 per task, $0.10 per day
+  and $2.00 per month;
+- cloud use is opt-in, local inference preferred, and there is never a silent local→cloud fallback;
+- a worst-case cost check before each cloud request; unknown price or missing usage counts as over
+  budget;
+- prices are owner-entered and never hard-coded.
 
 **Secrets.** API keys come from environment variables or `~/.config/amos/secrets.env` (mode 0600,
 checked at startup). Config files reference keys by name (`apiKeyEnv: DEEPSEEK_API_KEY`), never by
