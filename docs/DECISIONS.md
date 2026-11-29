@@ -655,3 +655,51 @@ be established per provider in M1a.
    (ADR-032), independent of tokens.
 3. **Monetary cost:** tokens × configured USD price, at the levels estimated, usage-reported and
    billed (ADR-029). Only estimated and usage-reported are visible to AMOS.
+
+## ADR-036 Ollama provider: native API, local-only, server-root endpoint — adopted (2026-11-30)
+
+Made while implementing M1a phase 2. It resolves the plan's open question (native API or
+OpenAI-compatible), and it tightens a phase 1 rule.
+
+**API.** AMOS uses Ollama's **native** API:
+
+- `POST /api/chat` with `{ model, messages, stream, options: { num_predict } }`;
+- `GET /api/version` for health.
+
+The native API reports token counts (`prompt_eval_count`, `eval_count`) and takes the output limit
+as `options.num_predict`. These details come from Ollama's public documentation and are **verified
+only against a fake server**; no real Ollama has been tested.
+
+**Local-only in M1.** An `ollama` provider must be `location: local` on a loopback URL. A remote
+Ollama, even over https and declared `cloud`, is refused. Phase 1 had accepted that, and the test
+was changed to assert refusal. Ollama is the privacy baseline, and a remote "Ollama" is just
+another cloud endpoint, which would need its own decision.
+
+**Endpoint.**
+
+- `baseUrl` is the Ollama **server root**, with no path. AMOS adds `/api/*` itself, so a trailing
+  `/v1` is refused with an explanation.
+- `baseUrl` may be omitted, and then defaults to `http://127.0.0.1:11434`.
+- The provider re-checks all of this at construction (defence in depth).
+
+**Behaviour:**
+
+- **Gate and transport:** request bodies go only through `EgressGate.authorizeForProvider` and
+  `HttpClient`. Only role and content are sent; privacy labels stay in AMOS.
+- **No retries or fallback:** one attempt per call, and no fallback to any other provider.
+- **Nothing automatic:** no model downloads, no model discovery, and no tools.
+- **Errors:**
+  - they carry a `ProviderErrorKind`;
+  - they never include server-supplied text, since a misbehaving server could echo the prompt;
+  - cancellation and the env-proxy refusal pass through unchanged.
+- **Usage:** `reported` only when both counts are present, otherwise `unavailable`.
+- **Output limit:**
+  - a complete response reporting more output tokens than requested is refused, never returned;
+  - a stream that exceeds the limit is stopped and ends with `length`. The trigger is more chunks
+    than the limit (Ollama sends roughly one token per chunk, unverified), or more than 32
+    characters per allowed token. This heuristic is provisional until the phase 4 estimator
+    exists.
+- **Context window not enforced.** AMOS does not set `num_ctx`, so Ollama applies its own default
+  context size and truncates longer prompts itself. AMOS's input gate (phase 7, ADR-034/035) must
+  keep requests within the model's configured `contextWindow`, which the shipped default keeps at a
+  conservative 2,048.

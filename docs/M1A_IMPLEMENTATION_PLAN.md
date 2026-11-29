@@ -1,6 +1,7 @@
 # M1a implementation plan (blueprint, 2026-11-29)
 
-**Status (2026-11-30): phase 1 implemented; phases 2–10 not started.** Each phase needs your
+**Status (2026-11-30): phase 1 implemented; phase 2 implemented and fake-server verified (real-Ollama
+run pending); phases 3–10 not started.** Each phase needs your
 authorisation before it begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
 ADR-022–035), and the gate is [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
@@ -58,17 +59,42 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 
 ## Phase 2 — Ollama implementation (local)
 
-|                   |                                                                                                                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Goal**          | A working local provider, the privacy baseline                                                                                                                                                           |
-| **Scope**         | Request building, streaming parsing, usage, error mapping and the output-limit parameter for Ollama                                                                                                      |
-| **Depends on**    | Phase 1                                                                                                                                                                                                  |
-| **Modules**       | `src/providers/ollama` _(new)_; uses `src/core/egress-gate.ts` and `src/net/http.ts`                                                                                                                     |
-| **Tests**         | A fake Ollama server on loopback: streaming, a complete response, usage present/absent, every error kind, timeouts (existing transport), cancellation, client-side output stop when the limit is ignored |
-| **Security gate** | Bodies only via clearance (`local_only` allowed only because `location: local` + `allowPersonalData: true`); offline mode works; env-proxy refusal still blocks                                          |
-| **Acceptance**    | Fake-server suite passes; one manual run against your local Ollama, recorded (no cost, no key)                                                                                                           |
-| **Out of scope**  | Cloud providers; budgets; tools                                                                                                                                                                          |
-| **Open**          | Whether the implementation uses Ollama's native API or its OpenAI-compatible endpoint. Decide by testing which reports usage and honours the output limit reliably                                       |
+> **Implemented 2026-11-30 — fake-server verified; NOT yet verified against a real Ollama.**
+> `src/providers/ollama.ts` (native API, ADR-036), with config rules: local-only, server-root
+> `baseUrl`, default `http://127.0.0.1:11434`.
+>
+> **Verified against the fake server** (`src/providers/ollama.test.ts`):
+>
+> - request shape;
+> - complete and streaming responses;
+> - reported and unavailable usage;
+> - error kinds;
+> - timeouts and cancellation;
+> - health;
+> - the output-limit stop;
+> - privacy refusals;
+> - env-proxy refusal;
+> - no content in logs.
+>
+> **Not verified:** any real Ollama behaviour. The dev PC has no Ollama.
+>
+> **Acceptance item still open:** "one manual run against your local Ollama, recorded" — **owner
+> action**. Until it's done, phase 2 is implemented but not accepted.
+>
+> **Not implemented:** setting `num_ctx` (context window not enforced by the provider, see
+> ADR-036), any use by a router or agent, model download or discovery.
+
+|                   |                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | A working local provider, the privacy baseline                                                                                                                                                                   |
+| **Scope**         | Request building, streaming parsing, usage, error mapping and the output-limit parameter for Ollama                                                                                                              |
+| **Depends on**    | Phase 1                                                                                                                                                                                                          |
+| **Modules**       | `src/providers/ollama` _(new)_; uses `src/core/egress-gate.ts` and `src/net/http.ts`                                                                                                                             |
+| **Tests**         | A fake Ollama server on loopback: streaming, a complete response, usage present/absent, every error kind, timeouts (existing transport), cancellation, client-side output stop when the limit is ignored         |
+| **Security gate** | Bodies only via clearance (`local_only` allowed only because `location: local` + `allowPersonalData: true`); offline mode works; env-proxy refusal still blocks                                                  |
+| **Acceptance**    | Fake-server suite passes; one manual run against your local Ollama, recorded (no cost, no key)                                                                                                                   |
+| **Out of scope**  | Cloud providers; budgets; tools                                                                                                                                                                                  |
+| **Open**          | Resolved: native API (ADR-036). Still open: confirming the native API's real behaviour (usage counts, `num_predict`, one-token-per-chunk) on your Ollama; whether to set `num_ctx` explicitly once that is known |
 
 ## Phase 3 — Storage foundation
 

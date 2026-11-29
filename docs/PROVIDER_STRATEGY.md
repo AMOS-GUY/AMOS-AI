@@ -138,7 +138,11 @@ A stream is any number of text deltas, at most one usage event, then exactly one
 or `error` (`assertValidStreamSequence`). Health is `ok` | `degraded` | `unavailable`, with a
 UTC timestamp.
 
-**No implementation of this interface exists yet** (phases 2 and 5).
+**Implementations:**
+
+- **Ollama:** `src/providers/ollama.ts`, M1a phase 2 (ADR-036). Native API, local-only, no
+  retries or fallback. Verified against a fake server only, not a real Ollama.
+- **DeepSeek, Model Studio:** not implemented (phase 5).
 
 ## Offline mode
 

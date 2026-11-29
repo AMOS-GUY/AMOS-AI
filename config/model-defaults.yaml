@@ -47,9 +47,10 @@ models:
     model: qwen2.5:7b
     status: provisional
     source: >-
-      Model tag from the repository config example. Ollama's default context size is small unless
-      the request raises it, so 2048 is assumed until the Ollama implementation (phase 2) verifies
-      how it sets the context size.
+      Model tag from the repository config example. The Ollama provider (phase 2) does not set
+      num_ctx, so Ollama's own default context size applies (version-dependent, not verified by
+      AMOS) and Ollama truncates longer prompts itself. 2048 is a conservative assumption; the
+      phase 7 input gate must keep requests within it. Not verified against a real Ollama.
     capabilities:
       contextWindow: 2048
       maxOutputTokens: 1500

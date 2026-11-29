@@ -69,7 +69,7 @@ providers: {}
 #         structuredOutput: json_object
 #   ollama:
 #     kind: ollama
-#     baseUrl: http://127.0.0.1:11434/v1
+#     baseUrl: http://127.0.0.1:11434   # server root (optional: this is the default)
 #     location: local
 #     privacy:
 #       allowPersonalData: true         # runs on this machine

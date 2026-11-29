@@ -86,7 +86,9 @@ describe("provider families", () => {
     }
   });
 
-  it("allows Ollama local only on loopback, and as cloud only over https", () => {
+  // Phase 2 (ADR-036) tightened this: Ollama is local-only in M1, so a remote Ollama is refused
+  // even over https and even when declared `cloud` (previously it was accepted as cloud).
+  it("allows Ollama only locally, on loopback — never as a remote or cloud endpoint", () => {
     expect(validateConfig({ providers: { o: localOllama } }, "t").providers["o"]?.location).toBe(
       "local",
     );
@@ -94,15 +96,20 @@ describe("provider families", () => {
       { providers: { o: { ...localOllama, baseUrl: "http://192.168.1.5:11434" } } },
       "providers.o",
     );
-    const remote = validateConfig(
+    configError(
       {
         providers: {
           o: { ...localOllama, baseUrl: "https://ollama.example.net", location: "cloud" },
         },
       },
-      "t",
+      "providers.o.location",
+      "local-only in M1",
     );
-    expect(remote.providers["o"]?.location).toBe("cloud");
+    configError(
+      { providers: { o: { ...localOllama, location: "cloud" } } },
+      "providers.o.location",
+      "local-only in M1",
+    );
   });
 
   it("feeds the egress gate exactly the configured policy, regardless of kind", () => {
@@ -113,6 +120,47 @@ describe("provider families", () => {
         ["ds", "cloud", false],
       ],
     );
+  });
+});
+
+describe("Ollama endpoint rules (M1a phase 2, ADR-036)", () => {
+  it("defaults baseUrl to the loopback server root when omitted", () => {
+    const { baseUrl: _omit, ...noUrl } = localOllama;
+    const c = validateConfig({ providers: { o: noUrl } }, "t");
+    expect(c.providers["o"]?.baseUrl).toBe("http://127.0.0.1:11434");
+    expect(providerPolicies(c)[0]?.origin).toBe("http://127.0.0.1:11434");
+  });
+
+  it("requires the server root: a path such as /v1 is refused with an explanation", () => {
+    for (const p of ["/v1", "/api", "/v1/"]) {
+      configError(
+        { providers: { o: { ...localOllama, baseUrl: `http://127.0.0.1:11434${p}` } } },
+        "providers.o.baseUrl",
+        "server root",
+      );
+    }
+    expect(
+      validateConfig(
+        { providers: { o: { ...localOllama, baseUrl: "http://127.0.0.1:11434/" } } },
+        "t",
+      ).providers["o"]?.kind,
+    ).toBe("ollama");
+  });
+
+  it("keeps an omitted baseUrl local-only too", () => {
+    const { baseUrl: _omit, ...noUrl } = localOllama;
+    configError(
+      { providers: { o: { ...noUrl, location: "cloud" } } },
+      "providers.o.location",
+      "local-only",
+    );
+  });
+
+  it("still requires baseUrl for the cloud kinds", () => {
+    for (const kind of ["deepseek", "model-studio"]) {
+      const { baseUrl: _omit, ...noUrl } = cloud(kind);
+      configError({ providers: { x: noUrl } }, "providers.x.baseUrl", "is required");
+    }
   });
 });
 

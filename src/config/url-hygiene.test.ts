@@ -56,7 +56,7 @@ describe("provider baseUrl hygiene (SEC-04)", () => {
       {
         providers: {
           x: { ...cloud, baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
-          o: { ...local, baseUrl: "http://localhost:11434/v1" },
+          o: { ...local, baseUrl: "http://localhost:11434" },
         },
       },
       "t",
@@ -72,7 +72,7 @@ describe("one loopback definition (SEC-05)", () => {
 
   it("accepts the whole 127.0.0.0/8 range as local, and nothing that merely looks like it", () => {
     const c = validateConfig(
-      { providers: { o: { ...local, baseUrl: "http://127.0.0.2:11434/v1" } } },
+      { providers: { o: { ...local, baseUrl: "http://127.0.0.2:11434" } } },
       "t",
     );
     expect(c.providers["o"]?.location).toBe("local");

@@ -126,7 +126,8 @@ const providerSchema = z
       error: () => `must be one of: ${PROVIDER_KINDS.join(", ")}`,
     }),
     enabled: z.boolean().default(true),
-    baseUrl: z.url({ protocol: /^https?$/ }),
+    /** Required for cloud kinds; for `ollama` it defaults to OLLAMA_DEFAULT_BASE_URL (ADR-036). */
+    baseUrl: z.url({ protocol: /^https?$/ }).optional(),
     /** Name of the environment variable / secrets.env entry holding the API key. */
     apiKeyEnv: z
       .string()
@@ -156,8 +157,42 @@ const providerSchema = z
   })
   .strict()
   .superRefine((provider, ctx) => {
+    if (provider.baseUrl === undefined) {
+      if (provider.kind !== "ollama") {
+        ctx.addIssue({ code: "custom", path: ["baseUrl"], message: "is required" });
+      }
+      if (provider.kind === "ollama" && provider.location !== "local") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["location"],
+          message:
+            "an 'ollama' provider is local-only in M1 and must use location: local (ADR-036)",
+        });
+      }
+      return;
+    }
     const url = new URL(provider.baseUrl);
     const loopback = isLoopbackHost(url.hostname);
+    // Ollama is the local, privacy-preserving provider: in M1 it may never be a cloud endpoint,
+    // and its baseUrl is the server root (AMOS uses Ollama's native /api/* routes) (ADR-036).
+    if (provider.kind === "ollama") {
+      if (provider.location !== "local" || !loopback) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["location"],
+          message:
+            "an 'ollama' provider is local-only in M1: use location: local and a loopback baseUrl such as http://127.0.0.1:11434 (ADR-036)",
+        });
+      }
+      if (url.pathname !== "/" && url.pathname !== "") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["baseUrl"],
+          message:
+            "for 'ollama' must be the server root without a path, e.g. http://127.0.0.1:11434 (AMOS calls Ollama's native /api/* routes; remove a trailing /v1)",
+        });
+      }
+    }
     // Credentials and query strings in a URL end up in config output and logs; providers get
     // their keys via apiKeyEnv (headers) only (M0.5 audit, SEC-04).
     if (url.username !== "" || url.password !== "") {
@@ -198,7 +233,14 @@ const providerSchema = z
         message: `a '${provider.kind}' provider is a cloud service and must use location: cloud`,
       });
     }
-  });
+  })
+  .transform((provider) => ({
+    ...provider,
+    baseUrl: provider.baseUrl ?? OLLAMA_DEFAULT_BASE_URL,
+  }));
+
+/** Where AMOS looks for Ollama when the config does not say (loopback only). */
+export const OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 
 export const configSchema = z
   .object({

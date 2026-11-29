@@ -1,11 +1,12 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-11-30 (M1a phase 1 — provider foundation — implemented)_
+_Last updated: 2026-11-30 (M1a phase 2 — Ollama provider — implemented, fake-server verified)_
 
 ## Current phase
 
-**M1a phase 1 (provider foundation) is implemented; phases 2–10 have not started.** Each needs your
-authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+**M1a phase 1 (provider foundation) is implemented. Phase 2 (Ollama provider) is implemented and
+fake-server verified, but not yet accepted: the real-Ollama run is pending. Phases 3–10 have not
+started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
 Phase 1 added:
 
@@ -14,7 +15,9 @@ Phase 1 added:
 - provider-family config kinds (`ollama`, `deepseek`, `model-studio`), with `openai-compatible`
   refused.
 
-**No provider implementation exists, and no real provider request has been made.**
+Phase 2 added `src/providers/ollama.ts`, using Ollama's native API (ADR-036). It is local-only,
+with a server-root `baseUrl`. **It has been tested only against a fake server: no real Ollama
+installation and no real model have been tested, and no real provider request has been made.**
 
 Every M1 decision is owner-approved and recorded:
 
@@ -33,20 +36,20 @@ Every M1 decision is owner-approved and recorded:
 run 46262421097 (`6c1999d`), with the 8 POSIX filesystem tests running there; per-test output needs
 a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.**
 
-| Milestone              | State                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5) |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                              |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                            |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                            |
-| M1 Core agent (CLI)    | **In progress — phase 1 of 10 implemented** (provider foundation); phases 2–10 not started, each needs your authorisation    |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                              |
-| M2 Tool execution      | Not started                                                                                                                  |
-| M2.5 Laptop checkpoint | Not started                                                                                                                  |
-| M3 Skills & MCP        | Not started                                                                                                                  |
-| M4 Knowledge           | Not started                                                                                                                  |
-| M5 Remote              | Not started                                                                                                                  |
-| M6 Reliability         | Not started                                                                                                                  |
+| Milestone              | State                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)         |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                      |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                    |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                    |
+| M1 Core agent (CLI)    | **In progress** — phase 1 done; phase 2 (Ollama) implemented, fake-server verified, real-Ollama run pending; phases 3–10 not started |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                      |
+| M2 Tool execution      | Not started                                                                                                                          |
+| M2.5 Laptop checkpoint | Not started                                                                                                                          |
+| M3 Skills & MCP        | Not started                                                                                                                          |
+| M4 Knowledge           | Not started                                                                                                                          |
+| M5 Remote              | Not started                                                                                                                          |
+| M6 Reliability         | Not started                                                                                                                          |
 
 ## What exists
 
@@ -87,6 +90,7 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 | 2026-11-29 | Windows, Node 24.18.0                                      | SEC-02: `npm run check`; 4 rule mutations                                    | pass — 253 passed, 23 skipped (22 files); all 4 mutations caught                         |
 | 2026-11-29 | GitHub Actions ubuntu-24.04 + windows-latest               | CI run 46262421097 on `6c1999d` (SEC-02 + C1–C3 docs)                        | all steps passed; the 8 SEC-02 POSIX tests ran on Ubuntu (inferred from the step result) |
 | 2026-11-30 | Windows, Node 24.18.0                                      | M1a phase 1: `npm run check`; 6 rule mutations                               | pass — 285 passed, 23 skipped (25 files); all 6 mutations caught                         |
+| 2026-11-30 | Windows, Node 24.18.0                                      | M1a phase 2: `npm run check`; Ollama fake-server suite ×6; 11 mutations      | pass — 322 passed, 23 skipped (26 files); all 11 mutations caught                        |
 
 ## Environment findings (dev machine, 2026-11-20)
 

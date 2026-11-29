@@ -86,7 +86,7 @@ describe("createRuntime egress wiring", () => {
         "providers:",
         "  local:",
         "    kind: ollama",
-        "    baseUrl: http://127.0.0.1:11434/v1",
+        "    baseUrl: http://127.0.0.1:11434",
         "    location: local",
         "    privacy:",
         "      allowPersonalData: true",

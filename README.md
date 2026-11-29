@@ -84,7 +84,22 @@ for one run; `AMOS_CONFIG_DIR`, `AMOS_DATA_DIR`, `AMOS_STATE_DIR` relocate the d
   explanation. AMOS does not guess the family and does not change your file.
 - Model capabilities come from [config/model-defaults.yaml](config/model-defaults.yaml).
   Capabilities only help choose a model; they never grant permission to send data.
-- No provider can be called yet: the implementations are later M1a phases.
+- **Ollama (local)** is implemented in code (M1a phase 2), but no command uses it yet: `amos chat`
+  arrives in a later phase. It has been tested against a fake server only, not a real Ollama. To
+  prepare a config:
+
+  ```yaml
+  providers:
+    local:
+      kind: ollama
+      # baseUrl: http://127.0.0.1:11434   # optional; the server root, no /v1
+      location: local                     # required; Ollama is local-only in M1
+      privacy:
+        allowPersonalData: true           # it runs on this machine
+  ```
+
+  AMOS never downloads or discovers models. Pull the model yourself (`ollama pull qwen2.5:7b`).
+- DeepSeek and Model Studio are configuration only for now (later phases).
 
 **Privacy (conservative by default).** Data nobody classified is `local_only`: it never leaves this
 machine. Every provider must say `privacy.allowPersonalData: true|false`; `false` means it only ever

@@ -162,7 +162,7 @@ describe("provider config", () => {
   it("allows http only for localhost, and 'local' only for localhost", () => {
     const ollama = {
       kind: "ollama",
-      baseUrl: "http://127.0.0.1:11434/v1",
+      baseUrl: "http://127.0.0.1:11434",
       location: "local",
       privacy: { allowPersonalData: true },
     };
