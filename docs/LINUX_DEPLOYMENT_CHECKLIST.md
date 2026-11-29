@@ -101,12 +101,11 @@ registry at all. _(Untested on the laptop, but the same layout ran in CI and on 
 npm run check
 ```
 
-Expected on Linux (as of M0.5, `f3bc307`): typecheck clean, Biome clean, **21 files, 261 passed, 1
-skipped** (the skipped one is Windows-only), secret scan clean, build OK. On Windows the same suite
-shows 247 passed and 15 skipped: the 15 are POSIX permission tests (secrets file,
-log/database/WAL/SHM file modes, private directories, symlink refusal, doctor directory checks).
-They passed on the laptop at M0.1 (244 passed, 1 skipped — see [LINUX_VALIDATION.md](LINUX_VALIDATION.md))
-and in Ubuntu CI. Any failure: copy the full output.
+Expected on Linux (with the SEC-02 fix, 2026-11-29): typecheck clean, Biome clean, **22 files, 275
+passed, 1 skipped** (the skipped one is Windows-only), secret scan clean, build OK. On Windows the
+same suite shows 253 passed and 23 skipped: the 23 are POSIX permission tests. 15 of them passed
+on the laptop at M0.1 and in Ubuntu CI; the **8 SEC-02 ancestor tests have not run on Linux yet**,
+so this run is their first. Any failure: copy the full output.
 
 ## 6. Configuration and secrets (3 min)
 
@@ -235,7 +234,7 @@ Return to an earlier AMOS version: `git -C ~/src/AMOS-AI checkout <commit>` and 
 
 ## Done when
 
-- [ ] `npm run check`: 261 passed, 1 skipped (M0.5; it was 244/1 at M0.1)
+- [ ] `npm run check`: 275 passed, 1 skipped (with SEC-02; it was 261/1 at M0.5 and 244/1 at M0.1)
 - [ ] `doctor` exit 0, and both negative tests behave as described
 - [ ] Probe report saved outside the repo, with results sent
 - [ ] `bwrap` result noted

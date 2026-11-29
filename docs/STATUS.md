@@ -1,42 +1,42 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-11-26 (M1 owner decisions consolidated — see [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md))_
+_Last updated: 2026-11-29 (C1–C3 approved; SEC-02 remediated in code — see [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md))_
 
 ## Current phase
 
-**M1 planning.** You approved the M1 decisions on 2026-11-26 (ADR-022–029):
+**M1 planning: every M1 architecture decision is owner-approved.**
 
-- CLI-first, no GUI;
-- one task per message;
-- a built-in HTTP layer;
-- a model defaults file;
-- no proxy;
-- DeepSeek, Model Studio and Ollama;
-- the privacy policy;
-- the ultra-budget policy.
+- 2026-11-26 (ADR-022–029): CLI-first, one task per message, built-in HTTP layer, model defaults
+  file, no proxy, DeepSeek / Model Studio / Ollama, privacy policy, ultra-budget policy.
+- 2026-11-29: **C1** `amosd` daemon with the CLI as client (ADR-001, IPC requirements ADR-030);
+  **C2** separate provider implementations behind a shared interface (ADR-027; ADR-005
+  superseded); **C3** budget definitions — per-request token limits, cumulative money limits, USD
+  prices (ADR-029).
 
-**None of this is implemented.** M1 verdict: **CONDITIONAL GO**. Implementation can start once
-confirmation **C1** (ADR-001) is given; C2 and C3 gate the provider and budget components.
+**None of the M1 design is implemented.** M1 verdict: **CONDITIONAL GO**. Planning can start; SEC-02's
+Linux test run (S1) gates persisted data, and the IPC transport choice (T-1) gates the daemon.
 
-M0.5 is pushed (`fbe88cf`), Ubuntu CI run 44813260562 passed, and you report validating it on the
-laptop.
+**SEC-02 is remediated in code** (ADR-031): ancestors of the data and log directories are checked.
+On Windows: 253 passed, 23 skipped. Its 8 filesystem tests are POSIX-only and **have not run on
+Linux yet**: the change is uncommitted, so CI hasn't seen it.
 
-M1 has not been started. There is no AI agent, model integration, server or tool execution yet.
+M0.5 is pushed (`fbe88cf`) and Ubuntu CI run 44813260562 passed. The M1 decision docs (`bfce622`)
+and this change are local.
 
-| Milestone              | State                                                                                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.5; M1 decisions approved (ADR-022–029); ADR-006 approved; ADR-004 deferred; ADR-001, 005 awaiting confirmation (C1, C2); ADR-007/008 proposed (M2/M2.5) |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                            |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                          |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                          |
-| M1 Core agent (CLI)    | Not started — decisions approved; CONDITIONAL GO, waiting on C1 (M1_LAUNCH_GATE)                                                                           |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                            |
-| M2 Tool execution      | Not started                                                                                                                                                |
-| M2.5 Laptop checkpoint | Not started                                                                                                                                                |
-| M3 Skills & MCP        | Not started                                                                                                                                                |
-| M4 Knowledge           | Not started                                                                                                                                                |
-| M5 Remote              | Not started                                                                                                                                                |
-| M6 Reliability         | Not started                                                                                                                                                |
+| Milestone              | State                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & plans   | v0.6; all M1 decisions approved (ADR-001, ADR-022–031); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5) |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                              |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                            |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                            |
+| M1 Core agent (CLI)    | Not started — decisions approved; CONDITIONAL GO, waiting on C1 (M1_LAUNCH_GATE)                                             |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                              |
+| M2 Tool execution      | Not started                                                                                                                  |
+| M2.5 Laptop checkpoint | Not started                                                                                                                  |
+| M3 Skills & MCP        | Not started                                                                                                                  |
+| M4 Knowledge           | Not started                                                                                                                  |
+| M5 Remote              | Not started                                                                                                                  |
+| M6 Reliability         | Not started                                                                                                                  |
 
 ## What exists
 
@@ -89,7 +89,7 @@ M1 has not been started. There is no AI agent, model integration, server or tool
 ## Target laptop
 
 Profile and results (owner-reported): [LINUX_VALIDATION.md](LINUX_VALIDATION.md). After pushing,
-re-run `npm run check` there and expect 261 passed, 1 skipped.
+re-run `npm run check` there and expect 275 passed, 1 skipped (after this SEC-02 change).
 
 ## Open decisions for the owner
 

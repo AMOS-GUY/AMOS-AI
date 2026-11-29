@@ -9,7 +9,7 @@ import { loadSecrets } from "../config/secrets.ts";
 import { formatErrorForUser } from "../core/errors.ts";
 import { Redactor } from "../logging/redact.ts";
 import { envProxyActive } from "../net/http.ts";
-import { insecureDirReason } from "../platform/private-fs.ts";
+import { assertSafeAncestors, insecureDirReason } from "../platform/private-fs.ts";
 import { sqliteCapabilities } from "../storage/sqlite.ts";
 
 /**
@@ -125,6 +125,15 @@ function checkDirectories(paths: AmosPaths): CheckResult[] {
     ["log dir", paths.logDir],
   ] as const;
   return dirs.map(([name, dir]): CheckResult => {
+    // SEC-02: the data and log directories are refused at runtime when a directory above them is
+    // unsafe — report it here first, whether or not the directory exists yet.
+    if (name !== "config dir" && process.platform !== "win32") {
+      try {
+        assertSafeAncestors(dir);
+      } catch (error) {
+        return { name, status: "fail", detail: formatErrorForUser(error) };
+      }
+    }
     if (fs.existsSync(dir)) {
       if (!writable(dir))
         return { name, status: "fail", detail: `${dir} exists but is not writable` };

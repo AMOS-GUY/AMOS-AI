@@ -3,14 +3,22 @@
 Each entry: context → decision → consequences. Status: _proposed_ until the owner approves;
 _adopted (M0)_ means it is implemented and the owner can still overturn it.
 
-## ADR-001 Single local service (`amosd`) + thin clients — proposed
+## ADR-001 Single local service (`amosd`) + thin clients — adopted (2026-11-29, C1)
 
 No microservices, broker or containers. One Node process owns state and side effects; web UI and CLI
 are clients over localhost HTTP + SSE. Simpler to secure, deploy and debug on one laptop.
 
-_2026-11-26:_ still **proposed**. ADR-024 (built-in HTTP layer) assumes this local service exists,
-and ADR-022 makes the CLI its only M1 client. The service-plus-client split itself has not been
-approved; it is listed as an open owner confirmation in M1_LAUNCH_GATE.
+_Owner-approved 2026-11-29 (confirmation C1):_
+
+- **`amosd` is the runtime.** The local background daemon owns runtime orchestration, task
+  execution, permissions, privacy enforcement, provider routing and core coordination.
+- **`amos` is a client.** The CLI is the primary (in M1, the only) client: it sends requests and
+  renders results; it is not the agent runtime.
+- **Local-only in M1.** No public or non-loopback listener; nothing is exposed to other machines by
+  default.
+- **Secured local channel**, with authentication and authorisation requirements in ADR-030.
+
+Not implemented yet.
 
 ## ADR-002 TypeScript on Node 24 LTS; root package now, `web/` workspace in M1 — adopted (M0)
 
@@ -38,13 +46,15 @@ addon). Not yet verified on Linux.
 _Deferred together with the GUI (ADR-022)._ To be decided when a UI milestone is approved, together
 with browser authentication (former D3).
 
-## ADR-005 OpenAI-compatible adapter first — proposed
+## ADR-005 OpenAI-compatible adapter first — superseded (2026-11-29, C2)
 
 Covers Qwen (Model Studio compatible mode), DeepSeek and Ollama with one adapter. Internal message
 format stays vendor-neutral. Capabilities per model are config data (`src/core/provider.ts`).
-_2026-11-26:_ the provider set and the provider abstraction are owner-approved (ADR-027). Whether
-all three are served by **one OpenAI-compatible adapter** is still **proposed**; it is the
-recommended implementation of ADR-027, pending your confirmation.
+
+_Superseded by your C2 decision:_ the "one adapter" proposal was **not** adopted. M1 uses a shared
+provider interface with **separate implementations** for DeepSeek, Model Studio and Ollama, because
+OpenAI-compatible APIs must not be assumed to behave identically. The design is in ADR-027. The
+vendor-neutral message format and config-driven capabilities stand.
 
 ## ADR-006 Policy enforced in code; model output is untrusted — adopted (2026-11-26)
 
@@ -224,7 +234,7 @@ The local API keeps its existing constraints:
 - `Host`/`Origin` checks.
 
 Outbound HTTP is unaffected: it stays in `src/net/http.ts` (ADR-017). This decision presumes the
-local service of ADR-001, which is still awaiting confirmation.
+local service of ADR-001 (approved 2026-11-29, C1); the IPC requirements are in ADR-030.
 
 ## ADR-025 Configurable model defaults file (D7) — adopted (2026-11-26)
 
@@ -253,9 +263,39 @@ M1 supports exactly these three provider families. Requirements:
   test);
 - local models (Ollama) remain the preferred option for privacy-sensitive and offline work.
 
-Not decided here: whether one OpenAI-compatible adapter serves all three (ADR-005, proposed). Not
-verified: authenticated access, capabilities and pricing of the two cloud providers (the probe
-reached them unauthenticated only).
+**Provider architecture (C2, owner-approved 2026-11-29).** One shared provider interface, with a
+**separate implementation per provider** (DeepSeek, Model Studio, Ollama), each in its own module
+with its own tests.
+
+The interface's responsibilities, illustrative rather than a fixed API:
+
+- produce a complete response, and stream one where the provider and model support it;
+- report usage, saying whether figures are provider-reported or estimated;
+- report capabilities: streaming, tool calling, structured output, context and output limits;
+- run a health check.
+
+Each implementation owns its provider's specifics:
+
+- model naming;
+- request parameters (e.g. how the output limit is expressed);
+- streaming format and tool-call fragments;
+- where usage appears, if at all;
+- reasoning-output fields;
+- error bodies, status codes and rate-limit signals;
+- content-filter responses.
+
+Implementations may reuse provider-neutral helpers (e.g. an SSE line parser), but none may assume
+that another "OpenAI-compatible" endpoint behaves like its own. Capabilities are explicit data
+(ADR-025), never inferred from the API style.
+
+Privacy and egress cannot be bypassed by a provider. Implementations receive an egress clearance
+and the shared `HttpClient`. They cannot call `fetch` or import networking modules (boundary test).
+The router, not the provider, decides what data may go where (ADR-028).
+
+Not verified: authenticated access, model names, capabilities, usage reporting and pricing of the
+two cloud providers (the probe reached them unauthenticated only), and Ollama's behaviour through
+whichever API the Ollama implementation uses. These are the first things M1 must establish, with
+your keys and within the budget.
 
 ## ADR-028 Privacy classification policy — adopted (2026-11-26)
 
@@ -279,15 +319,19 @@ every stored message. No new privacy engine is needed.
 
 Approved defaults, all configurable:
 
-| Limit                           |                    Default |
-| ------------------------------- | -------------------------: |
-| Maximum context per task        |               8,000 tokens |
-| Maximum output per task         |               1,500 tokens |
-| Maximum estimated cost per task |                      $0.05 |
-| Daily cloud budget              |                      $0.10 |
-| Monthly cloud budget            |                      $2.00 |
-| Cloud usage                     | Opt-in (off until enabled) |
-| Local inference                 |                  Preferred |
+_Definitions confirmed by you on 2026-11-29 (C3). This table replaces the 2026-11-26 wording._
+
+| Limit                                                                             |                             Default |
+| --------------------------------------------------------------------------------- | ----------------------------------: |
+| Maximum context per **model request**                                             |                        8,000 tokens |
+| Maximum generated output per **model request**                                    |                        1,500 tokens |
+| Maximum cloud spending per AMOS task (**cumulative** over all its cloud requests) |                               $0.05 |
+| Maximum cloud spending per day (cumulative)                                       |                               $0.10 |
+| Maximum cloud spending per calendar month (cumulative)                            |                               $2.00 |
+| Cloud usage                                                                       |          Opt-in (off until enabled) |
+| Local inference                                                                   |                           Preferred |
+| Token limits                                                                      |     Apply to local and cloud models |
+| Pricing currency                                                                  | USD, with an effective / as-of date |
 
 Rules (M1 implements them; none exists yet):
 
@@ -310,12 +354,47 @@ Rules (M1 implements them; none exists yet):
    provider's own console, where the provider offers one. AMOS's budget is a second line of defence,
    not a guarantee.
 
-Interpretation recorded here, to confirm or correct:
+**C3 refinements (2026-11-29):**
 
-- **Context limit:** the input tokens of any single model request in the task.
-- **Output limit:** total generated tokens across the task.
-- **Token limits** apply to local models too, which bounds CPU time. Money limits apply to cloud
-  only.
+- **Per request vs per task.** The token limits apply to each model request: 8,000 input and
+  1,500 output tokens. The output limit is **not** a total across the task. The money limits are
+  cumulative: the $0.05 task budget covers every cloud request the task makes, and the daily and
+  monthly budgets cover every cloud request in the period.
+- **Reservation before sending.** Before each cloud request, AMOS reserves its worst-case cost:
+  conservatively estimated input tokens, plus the full 1,500 output tokens, at the configured price.
+  It reserves this against the remaining task, day and month budgets together, atomically, so that
+  concurrent requests cannot both fit into the same remainder. If the reservation does not fit, the
+  request is not sent.
+- **Settlement after the response.** The reservation is replaced by the cost computed from
+  provider-reported usage. If the provider reports no usage, the full reservation stays booked and
+  the entry is marked "unverified".
+- **No bypass.**
+  - Every retry is a new request with its own reservation. A failed or aborted attempt keeps its
+    reservation unless the provider reports usage for it.
+  - Streaming is capped by the requested output limit, and AMOS also stops the stream itself if a
+    provider ignores the limit.
+  - A follow-up message is a new task (ADR-023), but it still draws on the same daily and monthly
+    budgets.
+- **Three levels of cost truth:**
+  - **estimated** (before the request);
+  - **usage-reported** (provider-reported tokens × your configured price);
+  - **billed** (what the provider charges, visible only in its console).
+
+  AMOS can enforce only the first two. It reports budgets as "enforced on estimated/usage-reported
+  costs", never as verified billing.
+- **Unknown price = no request.** A cloud model without a configured USD price and date is never
+  called (this replaces rule 4's "treated as over budget", which now applies only to prices).
+- **Token limits on local models** bound CPU time and memory, and use the Ollama implementation's
+  own parameter names.
+
+**Remaining technical ambiguities** (your call when M1 reaches budgets):
+
+- **Day/month boundary time zone.** Recommended: the laptop's local time zone.
+- **Over-long input.** When a request would exceed 8,000 input tokens, should AMOS trim older
+  history or refuse? Recommended: trim the oldest turns, and refuse if the current message alone
+  is too long.
+- **Estimate safety margin.** The estimator's margin is unmeasured, since local tokenizers aren't
+  available for every provider. Recommended: a configurable multiplier, starting at 1.25.
 
 Known limitations, documented rather than hidden:
 
@@ -323,5 +402,63 @@ Known limitations, documented rather than hidden:
   tokens-per-character ratio from English.
 - Providers may bill cached input, reasoning tokens or minimum charges differently from the simple
   model.
-- Cloud providers may price in a currency other than USD.
+- Cloud providers may price in a currency other than USD. You convert when entering the USD price,
+  so exchange-rate drift is not tracked.
 - An 8,000-token context and a 1,500-token output limit can truncate reasoning-heavy answers.
+
+## ADR-030 Local IPC between `amos` and `amosd`: required security properties — adopted (2026-11-29)
+
+**Established transport:** HTTP + SSE via `node:http` (ARCHITECTURE §3, ADR-024). **Not yet
+decided:** whether it listens on loopback TCP (`127.0.0.1`, already schema-enforced in
+`server.host`) or on a Unix domain socket, which `node:http` supports with the same code.
+
+| Option                                                   | For                                                                                         | Against                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Unix domain socket in the private `0700` state directory | Other local users cannot even connect (file permissions); no port; no DNS-rebinding surface | Linux/macOS only, so Windows development needs the TCP variant                                                       |
+| Loopback TCP                                             | Works everywhere                                                                            | Any local process or user can connect, so everything rests on the token; browsers can reach it (DNS rebinding, CSRF) |
+
+**Recommendation:** a Unix socket on Linux/macOS, with loopback TCP only as the Windows development
+fallback. To be decided before the daemon is built (M1_LAUNCH_GATE, T-1).
+
+Required properties, whichever transport:
+
+1. **No non-loopback listener, ever, in M1.** Schema-enforced for TCP; a socket path must be inside
+   AMOS's private state directory.
+2. **Authentication:**
+   - a random 256-bit bearer token, generated at daemon start;
+   - stored `0600` in the private state directory;
+   - compared in constant time;
+   - never logged, and never accepted from URLs.
+3. **Authorisation:** single owner. An authenticated client acts as the owner. Approvals are
+   distinct API actions bound to one pending action (ADR-006); chat text is never an approval.
+4. **TCP only:** reject requests whose `Host` is not the loopback address and port, and reject any
+   request carrying an `Origin` header (no browser access in M1, and no CORS).
+5. **One daemon:** a lock file in the state directory, plus refusal to start a second instance.
+6. **Limits:** request size, header and idle timeouts on the local API, so a stuck client cannot
+   exhaust the daemon.
+7. **Shutdown:** on stop, running tasks become `interrupted` (ADR on recovery, ARCHITECTURE §3).
+8. **No peer-credential check:** Node cannot read `SO_PEERCRED` without a native addon (ADR-008,
+   no native deps). With a Unix socket the directory permissions play that role; with TCP the
+   token does.
+
+Not implemented yet.
+
+## ADR-031 Ancestor directories of private storage are checked (SEC-02) — adopted (2026-11-29)
+
+`ensurePrivateDir` now refuses a data or log directory if **any directory above it**, on the path
+as given or on its real path, is:
+
+- owned by someone other than you or root;
+- writable by group or others, unless it has the sticky bit;
+- sticky (like `/tmp`) while the entry inside it belongs to another user;
+- impossible to inspect (fail closed).
+
+It checks before creating anything and again after. AMOS never changes permissions of directories
+it did not create. `amos doctor` reports the same condition. Windows has no POSIX modes, so the
+check doesn't run there.
+
+Rationale: a `0700` directory is only private if nobody else can replace it; whoever can write an
+ancestor can rename the entry below and substitute their own. This mirrors the path checks `sshd`
+applies (`StrictModes`).
+
+Implemented in `src/platform/private-fs.ts`, with tests in `src/platform/ancestors.test.ts`.

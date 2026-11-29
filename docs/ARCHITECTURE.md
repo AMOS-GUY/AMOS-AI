@@ -59,6 +59,18 @@ One long-running Node.js process, **`amosd`**, owns all state and all side effec
 UI, CLI, later the remote dashboard) talk to it over a localhost HTTP API with Server-Sent Events
 (SSE) for streaming. No microservices, no message broker, no containers required.
 
+**Owner-approved (C1, ADR-001, 2026-11-29):**
+
+- `amosd` owns runtime orchestration, task execution, permissions, privacy enforcement and provider
+  routing.
+- The `amos` CLI is a client, the only one in M1; it is not the runtime.
+- The daemon is local-only, with no non-loopback listener.
+- The IPC requirements are in ADR-030: token authentication, single owner, `Host`/`Origin` checks
+  on TCP, a single-instance lock and request limits.
+- Still open: a Unix domain socket vs loopback TCP (T-1).
+
+Not implemented yet.
+
 ```
  ┌────────────┐  ┌────────────┐  ┌──────────────────────┐
  │  Web UI    │  │  amos CLI  │  │ Remote dashboard (M5)│
@@ -156,7 +168,7 @@ AMOS-AI/
 │   ├── config/             # ✅ schema, defaults, layered loading, env vars, secrets, platform paths
 │   ├── logging/            # ✅ structured JSON logger, redaction, file sink
 │   ├── storage/            # ✅ node:sqlite wrapper (private files, temp_store=MEMORY) + migrations (repositories in M1)
-│   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model)
+│   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model); SEC-02 ancestor checks (ADR-031)
 │   ├── net/                # ✅ M0.1 the single HTTP transport: enforced timeouts, cleared bodies only
 │   ├── cli/                # ✅ `amos` command: doctor, paths, config show
 │   ├── providers/          #    M1 ModelProvider adapters, router, retry, usage
@@ -285,14 +297,20 @@ type ProviderErrorKind =
   | "unavailable";
 ```
 
-**Adapters**
+**Provider implementations** (owner-approved C2, ADR-027; supersedes the earlier one-adapter plan,
+ADR-005):
 
-1. **`openai-compatible`** — first and most important. Alibaba Cloud Model Studio (Qwen, via its
-   OpenAI-compatible mode), DeepSeek, Ollama (`/v1`), and most other China-available providers expose
-   this format. One adapter + per-provider config (base URL, headers, quirks) covers them.
-2. **`anthropic`** — optional, _disabled by default on the target_. Only enabled where the service is
-   legitimately available to the user; the router never routes around regional restrictions.
-3. Further native adapters only when an OpenAI-compatible mode is missing a needed feature.
+1. **One shared provider interface.** It covers a complete response, streaming where supported,
+   usage reporting (provider-reported vs estimated), capability reporting and a health check.
+2. **Separate implementations for DeepSeek, Alibaba Model Studio (Qwen) and Ollama**, one module and
+   one test suite each. They may share provider-neutral helpers (e.g. SSE parsing), but none assumes
+   another "OpenAI-compatible" endpoint behaves like its own. Model names, request parameters,
+   streaming and tool-call formats, usage reporting, reasoning fields, errors and rate-limit signals
+   are handled per provider.
+3. **No bypass.** Implementations receive an egress clearance and the shared `HttpClient`; they
+   cannot use the network otherwise (boundary test). Routing and privacy decisions stay in `amosd`.
+4. **`anthropic`** — not in M1. Only where the service is legitimately available to the user; the
+   router never routes around regional restrictions.
 
 Exact endpoints, model names and features are **verified by the M0 connectivity probe on the
 laptop**, not assumed from documentation.
@@ -342,11 +360,16 @@ system prompt, safety rules or the user's current request.
 estimate, outcome). Budgets are enforced from this ledger under the owner-approved **ultra-budget
 policy (ADR-029, planned for M1)**:
 
-- defaults of 8,000 tokens context and 1,500 tokens output per task, $0.05 per task, $0.10 per day
-  and $2.00 per month;
+- defaults (definitions per C3):
+  - 8,000 input and 1,500 output tokens **per model request**, for local and cloud models;
+  - **cumulative** cloud spending caps of $0.05 per task, $0.10 per day and $2.00 per calendar
+    month;
+  - USD prices with an as-of date;
 - cloud use is opt-in, local inference preferred, and there is never a silent local→cloud fallback;
-- a worst-case cost check before each cloud request; unknown price or missing usage counts as over
-  budget;
+- each cloud request reserves its worst-case cost against the task, day and month remainders
+  (atomically) before it is sent, and is settled with provider-reported usage afterwards; without
+  usage the reservation stays booked and is marked "unverified". Retries, streaming and follow-ups
+  cannot bypass this, and there are no unknown-price requests;
 - prices are owner-entered and never hard-coded.
 
 **Secrets.** API keys come from environment variables or `~/.config/amos/secrets.env` (mode 0600,

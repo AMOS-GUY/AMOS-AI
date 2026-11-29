@@ -129,4 +129,5 @@ npm run check
 node dist/cli/main.js doctor
 ```
 
-Expect **261 passed, 1 skipped** and a `proxy` line in `doctor`. Record the result here.
+Expect **261 passed, 1 skipped** at `fbe88cf`, or **275 passed, 1 skipped** once the SEC-02 change
+(2026-11-29) is included, plus a `proxy` line in `doctor`. Record the result here.

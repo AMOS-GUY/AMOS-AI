@@ -73,7 +73,13 @@ fixed and tested on Windows, with Linux behaviour unchanged by design.
   switch. The control test would then flag the changed behaviour, but only if `NODE_USE_ENV_PROXY`
   is the switch. Re-check on Node upgrades.
 
-### SEC-02 — Parent of the data directory is not checked · Low · **Open**
+### SEC-02 — Parent of the data directory is not checked · Low · **Remediated in code 2026-11-29; Linux verification pending**
+
+> _Update 2026-11-29:_ fixed as ADR-031. All ancestors are checked (path as given and real path):
+> owner must be you or root, no group/other write unless sticky with an entry owned by you or root,
+> and the check fails closed. AMOS changes no permissions. Tests: `src/platform/ancestors.test.ts`.
+> The 6 rule tests pass on Windows; the 8 filesystem tests are POSIX-only and have not run yet.
+> The original finding follows.
 
 - **What:** `ensurePrivateDir` verifies the data/log directory itself (owner, `0700`) but not its
   parent. If the parent is writable by other users _without_ the sticky bit (e.g.

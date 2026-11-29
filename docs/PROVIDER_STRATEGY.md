@@ -10,9 +10,13 @@ made, so everything below about _authenticated_ use is unverified.
 > - no proxy support in M1 (ADR-026);
 > - the ultra-budget policy (ADR-029).
 >
-> Still recommendations: the validation order below, and serving all three with one
-> OpenAI-compatible adapter (ADR-005, awaiting confirmation C2). Nothing in this document is
-> implemented yet.
+> **Owner-approved 2026-11-29:**
+>
+> - **C2:** a shared provider interface with **separate implementations** per provider (ADR-027).
+>   This supersedes the earlier one-adapter proposal (ADR-005).
+> - **C3:** budget definitions — token limits per request, money limits cumulative (ADR-029).
+>
+> Still a recommendation: the validation order below. Nothing in this document is implemented yet.
 
 ## Connectivity profile (laptop, no VPN)
 
@@ -37,9 +41,11 @@ support in M1** was recommended and is now owner-approved (ADR-026).
 
 ## Recommendation
 
-**One adapter, three targets.** DeepSeek, Model Studio's compatible mode and Ollama all speak the
-OpenAI-compatible chat API, so M1 implements **one** `openai-compatible` adapter (ADR-005). The
-question is the order in which to validate targets with it:
+**One interface, three implementations (C2).** DeepSeek, Model Studio's compatible mode and Ollama
+all _offer_ an OpenAI-style chat API, but AMOS does not assume they behave identically: streaming,
+tool calling, usage reporting, errors, model names and limits can differ. Each gets its own
+implementation behind the shared provider interface (ADR-027). The recommended order for building
+and validating them:
 
 1. **Local Ollama first, as the development and privacy baseline.**
    - Why: no key, no cost, deterministic test target, works in offline mode, and it is the only
@@ -53,7 +59,8 @@ question is the order in which to validate targets with it:
      surface.
    - Needs: your account and key, and your choice of `privacy.allowPersonalData` for it.
 3. **Alibaba Model Studio as the second cloud provider** (fallback).
-   - Why: reachable in both regions, and it offers Qwen models through the same adapter.
+   - Why: reachable in both regions, and it offers Qwen models. It gets its own implementation;
+     differences from DeepSeek are established in M1, not assumed.
    - Endpoint: choose the one matching your account region (China region:
      `dashscope.aliyuncs.com/compatible-mode/v1`; confirm with your account).
 
@@ -70,20 +77,24 @@ labelled items ──▶ runtime.egress.authorizeForProvider(providerId, items, 
                    httpClientFromConfig(config).request({ url, body: clearance, signal })
                         │  timeouts, offline, no redirects, env-proxy refusal
                         ▼
-                   adapter parses the stream → StreamEvent (ARCHITECTURE §8)
+                   provider implementation parses the stream → StreamEvent (ARCHITECTURE §8)
 ```
 
-The adapter must:
+Each provider implementation must:
 
 - build bodies only from `contents` (SEC-07);
 - read the key with `SecretStore.require(apiKeyEnv)` and send it only in `Authorization`;
 - never put data in URLs;
 - map HTTP and stream errors to `ProviderErrorKind`;
 - accumulate tool-call fragments until complete;
-- strip reasoning output from history.
+- strip reasoning output from history;
+- declare its capabilities explicitly (streaming, tool calling, structured output, limits) and report
+  usage, marked provider-reported or estimated;
+- express the 1,500-token output limit in its own request parameter, and stop a stream client-side
+  if the provider ignores it.
 
-Each provider is configuration, not code: `baseUrl`, `apiKeyEnv`, `location`, `privacy` and
-`models`.
+What varies between providers is **configuration**: `baseUrl`, `apiKeyEnv`, `location`, `privacy` and
+`models`. What varies between provider _protocols_ is **code**, one module each.
 
 ## Capability metadata
 
@@ -129,35 +140,55 @@ request (tested). In M1:
 - Switching providers by hand mid-conversation re-renders history from the vendor-neutral store,
   not from foreign tool-call ids.
 
-## Usage and spending controls (owner-approved policy, ADR-029)
+## Usage and spending controls (owner-approved policy, ADR-029, definitions per C3)
 
-| Limit                           | Default (configurable) |
-| ------------------------------- | ---------------------: |
-| Maximum context per task        |           8,000 tokens |
-| Maximum output per task         |           1,500 tokens |
-| Maximum estimated cost per task |                  $0.05 |
-| Daily cloud budget              |                  $0.10 |
-| Monthly cloud budget            |                  $2.00 |
-| Cloud usage                     |                 Opt-in |
-| Local inference                 |              Preferred |
+| Limit                                          |              Default (configurable) |
+| ---------------------------------------------- | ----------------------------------: |
+| Maximum context per **model request**          |                        8,000 tokens |
+| Maximum generated output per **model request** |                        1,500 tokens |
+| Cloud spending per AMOS task (**cumulative**)  |                               $0.05 |
+| Cloud spending per day (cumulative)            |                               $0.10 |
+| Cloud spending per calendar month (cumulative) |                               $2.00 |
+| Cloud usage                                    |                              Opt-in |
+| Local inference                                |                           Preferred |
+| Token limits                                   |                     Local and cloud |
+| Prices                                         | USD, with an effective / as-of date |
 
 Planned enforcement (M1; nothing is implemented yet):
 
-- **Usage ledger.** Every model call writes a row: provider, model, input/output tokens (provider
-  reported, else estimated and flagged), latency, outcome and estimated cost.
+- **Usage ledger.** Every model call writes a row:
+  - provider and model;
+  - input/output tokens, provider-reported or else estimated and flagged;
+  - latency and outcome;
+  - cost at each level available: estimated, usage-reported.
 - **Cloud is off by default.** It needs an explicit opt-in setting; configuring a provider alone is
   not enough.
-- **Checked before each cloud request.** Worst-case cost = (conservatively estimated input tokens
-  - the full remaining output allowance) × your configured price. If that exceeds the remaining task,
-    daily or monthly budget, the request is **blocked** and the task ends `failed` with reason
-    `budget`.
-- **Recorded after each request.** Reported usage is recorded against the budgets.
-- **Unknown cost counts as over budget.** A model without a configured price, or a response without
-  usage data, is blocked or treated as exhausting the budget.
-- **Prices are yours to enter**, with an "as of" date. They are never hard-coded, and they are not
-  part of the model defaults file (ADR-025): prices change, and a wrong price is worse than none.
+- **Reserve, then settle.** Before each cloud request, AMOS reserves its worst-case cost. That is the
+  conservatively estimated input tokens plus the full 1,500 output tokens, multiplied by your
+  configured price.
+  - The reservation must fit the remaining **task**, **day** and **month** budgets together. If it
+    doesn't, the request is not sent and the task ends `failed` with reason `budget`.
+  - Reservations are atomic, so concurrent requests cannot both use the same remainder.
+  - After the response, the reservation is replaced by the cost from provider-reported usage.
+  - With no reported usage, the full reservation stays booked and is marked "unverified".
+- **The $0.05 is per task, not per call.** It is the total of all cloud requests in one task,
+  including retries. Daily and monthly budgets add up the same way.
+- **No bypass:**
+  - each retry is a new reservation;
+  - a failed attempt keeps its reservation unless usage is reported;
+  - streams are capped by the output limit and stopped client-side if a provider ignores it;
+  - a follow-up message is a new task, but uses the same daily and monthly budgets.
+- **Unknown price = no request.** A cloud model without a configured USD price and date is never
+  called.
+- **Three levels of cost truth:**
+  - estimated (before the request);
+  - usage-reported (provider tokens × your price);
+  - billed (the provider console).
+
+  AMOS enforces on the first two and never presents them as billing.
 - **Rate limits.** Respect `429` with `Retry-After`; the circuit breaker prevents hammering.
-- **Script-aware estimates.** Chinese text uses far more tokens per character than English.
+- **Script-aware estimates.** Chinese text uses far more tokens per character than English, and the
+  estimate uses a configurable safety margin (recommended 1.25×, ADR-029).
 
 Limitations:
 
@@ -189,13 +220,18 @@ Decided 2026-11-26:
 - the budget defaults (ADR-029);
 - the privacy policy (ADR-028).
 
+Decided 2026-11-29:
+
+- **C2:** separate provider implementations behind a shared interface (ADR-027; ADR-005
+  superseded).
+- **C3:** token limits per request, money limits cumulative, USD prices with a date (ADR-029).
+
 Still open:
 
-1. **C2:** confirm one OpenAI-compatible adapter for all three (ADR-005).
-2. **C3:** confirm the ADR-029 interpretation (context per request, output per task, token limits
-   also local) and USD price entry with an "as of" date.
-3. Configuration before testing:
+1. Budget details (T-2 to T-4 in [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md)): the day/month time zone,
+   trimming vs refusing over-long input, and the estimate safety margin.
+2. Configuration before testing:
    - which cloud account(s) you use;
    - `privacy.allowPersonalData` per provider (`false` keeps it to `public` data only);
-   - prices per cloud model;
+   - USD prices with a date per cloud model;
    - which local model to pull into Ollama (size vs speed on 16 GB).
