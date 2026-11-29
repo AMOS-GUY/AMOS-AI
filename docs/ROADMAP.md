@@ -58,24 +58,24 @@ Report: [M0.5_FINAL_AUDIT.md](M0.5_FINAL_AUDIT.md) · gate: [M1_LAUNCH_GATE.md](
 - [x] Linux validation recorded from your laptop run ([LINUX_VALIDATION.md](LINUX_VALIDATION.md))
 - [x] Provider strategy ([PROVIDER_STRATEGY.md](PROVIDER_STRATEGY.md))
 - [x] M0.5 commits pushed; Ubuntu CI run 44813260562 passed; laptop validation owner-reported (2026-11-26)
-- [x] SEC-02 (ancestor-directory check) — fixed in code 2026-11-29 (ADR-031); **Linux run of its filesystem tests pending**
+- [x] SEC-02 (ancestor-directory check) — fixed 2026-11-29 (ADR-031); passed in Ubuntu CI (run 46262421097); ThinkPad run not yet reported
 - [ ] SEC-06 (SHA-pinned actions) — open, Low
 
 ## Milestone status overview (2026-11-26)
 
-| Milestone                 | Status                                                                                                                                                      |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0 Foundation             | **Completed and verified** — Windows, Ubuntu CI, laptop (reported)                                                                                          |
-| M0.1 Hardening            | **Completed and verified** — Windows, Ubuntu CI, laptop (reported: 244/1)                                                                                   |
-| M0.5 Audit                | **Completed and verified** — Windows, Ubuntu CI; laptop (owner-reported)                                                                                    |
-| M1 Core agent (CLI-first) | **All decisions approved** (ADR-001, ADR-022…031); CONDITIONAL GO — SEC-02 Linux run (S1) and IPC transport (T-1) gate specific components (M1_LAUNCH_GATE) |
-| GUI / web dashboard       | **Deferred, unscheduled** (ADR-022); needs browser auth and ADR-004 when scheduled                                                                          |
-| M2 Tool execution         | Planned. Needs sandbox and path-guard design notes first                                                                                                    |
-| M2.5 Laptop checkpoint    | Planned                                                                                                                                                     |
-| M3 Skills & MCP / REA     | Planned                                                                                                                                                     |
-| M4 Knowledge              | Planned (decide `secure_delete` and labels on stored content during M1)                                                                                     |
-| M5 Remote                 | Planned. Needs a remote-access ADR first                                                                                                                    |
-| M6 Reliability            | Planned                                                                                                                                                     |
+| Milestone                 | Status                                                                                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M0 Foundation             | **Completed and verified** — Windows, Ubuntu CI, laptop (reported)                                                                                                                   |
+| M0.1 Hardening            | **Completed and verified** — Windows, Ubuntu CI, laptop (reported: 244/1)                                                                                                            |
+| M0.5 Audit                | **Completed and verified** — Windows, Ubuntu CI; laptop (owner-reported)                                                                                                             |
+| M1 Core agent (CLI-first) | **All decisions approved** (ADR-001, ADR-022…035); **ready for M1a implementation planning** — plan in M1A_IMPLEMENTATION_PLAN; implementation not started, needs your authorisation |
+| GUI / web dashboard       | **Deferred, unscheduled** (ADR-022); needs browser auth and ADR-004 when scheduled                                                                                                   |
+| M2 Tool execution         | Planned. Needs sandbox and path-guard design notes first                                                                                                                             |
+| M2.5 Laptop checkpoint    | Planned                                                                                                                                                                              |
+| M3 Skills & MCP / REA     | Planned                                                                                                                                                                              |
+| M4 Knowledge              | Planned (decide `secure_delete` and labels on stored content during M1)                                                                                                              |
+| M5 Remote                 | Planned. Needs a remote-access ADR first                                                                                                                                             |
+| M6 Reliability            | Planned                                                                                                                                                                              |
 
 ## M1 — Core agent
 
@@ -83,7 +83,7 @@ _Owner-approved scope (2026-11-26, ADR-022…029): CLI-first, no GUI in M1._
 
 Scope:
 
-- `amosd`, the local-only daemon (C1, ADR-001), with a `node:http` + SSE API, token authentication and the other ADR-030 properties (transport — Unix socket or loopback TCP — still open, T-1);
+- `amosd`, the local-only daemon (C1, ADR-001), with a `node:http` + SSE API, token authentication and the other ADR-030 properties (loopback TCP on `127.0.0.1`, ADR-032, T-1);
 - `amos chat` and related CLI commands;
 - a shared provider interface with **separate implementations** for DeepSeek, Alibaba Model Studio (Qwen) and Ollama (C2, ADR-027);
 - a shipped model defaults file;

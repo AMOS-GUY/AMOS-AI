@@ -188,7 +188,7 @@ Planned enforcement (M1; nothing is implemented yet):
   AMOS enforces on the first two and never presents them as billing.
 - **Rate limits.** Respect `429` with `Retry-After`; the circuit breaker prevents hammering.
 - **Script-aware estimates.** Chinese text uses far more tokens per character than English, and the
-  estimate uses a configurable safety margin (recommended 1.25×, ADR-029).
+  estimate uses a **20%** safety margin (ADR-035). The margin only ever makes limits stricter.
 
 Limitations:
 
@@ -228,9 +228,7 @@ Decided 2026-11-29:
 
 Still open:
 
-1. Budget details (T-2 to T-4 in [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md)): the day/month time zone,
-   trimming vs refusing over-long input, and the estimate safety margin.
-2. Configuration before testing:
+1. Configuration before testing:
    - which cloud account(s) you use;
    - `privacy.allowPersonalData` per provider (`false` keeps it to `public` data only);
    - USD prices with a date per cloud model;

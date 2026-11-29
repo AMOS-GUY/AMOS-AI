@@ -387,14 +387,12 @@ Rules (M1 implements them; none exists yet):
 - **Token limits on local models** bound CPU time and memory, and use the Ollama implementation's
   own parameter names.
 
-**Remaining technical ambiguities** (your call when M1 reaches budgets):
+**Formerly open technical questions — closed 2026-11-29.** The earlier recommendations (local time
+zone, trimming the oldest turns, a 1.25× margin) were **not** adopted:
 
-- **Day/month boundary time zone.** Recommended: the laptop's local time zone.
-- **Over-long input.** When a request would exceed 8,000 input tokens, should AMOS trim older
-  history or refuse? Recommended: trim the oldest turns, and refuse if the current message alone
-  is too long.
-- **Estimate safety margin.** The estimator's margin is unmeasured, since local tokenizers aren't
-  available for every provider. Recommended: a configurable multiplier, starting at 1.25.
+- Day/month boundaries: **UTC** (ADR-033, T-2).
+- Over-long input: **refuse, never trim** (ADR-034, T-3).
+- Estimate safety margin: **20%** (ADR-035, T-4).
 
 Known limitations, documented rather than hidden:
 
@@ -408,19 +406,19 @@ Known limitations, documented rather than hidden:
 
 ## ADR-030 Local IPC between `amos` and `amosd`: required security properties — adopted (2026-11-29)
 
-**Established transport:** HTTP + SSE via `node:http` (ARCHITECTURE §3, ADR-024). **Not yet
-decided:** whether it listens on loopback TCP (`127.0.0.1`, already schema-enforced in
-`server.host`) or on a Unix domain socket, which `node:http` supports with the same code.
+**Established transport:** HTTP + SSE via `node:http` (ARCHITECTURE §3, ADR-024). _The choice
+between loopback TCP and a Unix domain socket was closed on 2026-11-29: **loopback TCP on
+`127.0.0.1`** (ADR-032, T-1). The comparison below is kept as the record of the options._
 
 | Option                                                   | For                                                                                         | Against                                                                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Unix domain socket in the private `0700` state directory | Other local users cannot even connect (file permissions); no port; no DNS-rebinding surface | Linux/macOS only, so Windows development needs the TCP variant                                                       |
 | Loopback TCP                                             | Works everywhere                                                                            | Any local process or user can connect, so everything rests on the token; browsers can reach it (DNS rebinding, CSRF) |
 
-**Recommendation:** a Unix socket on Linux/macOS, with loopback TCP only as the Windows development
-fallback. To be decided before the daemon is built (M1_LAUNCH_GATE, T-1).
+_The earlier recommendation (a Unix socket on Linux/macOS) was not adopted; see ADR-032 for why
+loopback TCP was chosen and which additional constraints apply._
 
-Required properties, whichever transport:
+Required properties (they all apply to the adopted TCP transport; ADR-032 adds to them):
 
 1. **No non-loopback listener, ever, in M1.** Schema-enforced for TCP; a socket path must be inside
    AMOS's private state directory.
@@ -462,3 +460,188 @@ ancestor can rename the entry below and substitute their own. This mirrors the p
 applies (`StrictModes`).
 
 Implemented in `src/platform/private-fs.ts`, with tests in `src/platform/ancestors.test.ts`.
+_Linux verification:_ Ubuntu CI run 46262421097 (`6c1999d`) passed every step; the 8 filesystem
+tests skip only on Windows, so they ran there. Per-test output needs a GitHub sign-in. Local
+verification on the ThinkPad has not been reported yet.
+
+---
+
+The following four records close the last M1 technical decisions (T-1 to T-4). **They are design
+decisions; none is implemented.**
+
+## ADR-032 Daemon IPC transport: loopback TCP on `127.0.0.1` (T-1) — adopted (2026-11-29)
+
+`amosd` listens on **IPv4 loopback `127.0.0.1`** only, using HTTP + SSE on `node:http` (ADR-024,
+ADR-030). **Loopback is not an authentication boundary.** Every local process and every local user
+can connect to a loopback port, so the token is what authenticates.
+
+**Why TCP rather than a Unix domain socket:**
+
+|                        | Loopback TCP                                                                                                                                             | Unix domain socket                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Cross-platform         | Linux, macOS and Windows, one code path                                                                                                                  | Linux/macOS; Windows needs a second path                                                              |
+| Linux security         | Any local user or process can connect, so access rests on the token. Browsers can reach it (DNS rebinding, CSRF), so `Host`/`Origin` checks are required | File permissions in the private directory stop other users from connecting at all; no browser surface |
+| Authentication         | Bearer token (required either way)                                                                                                                       | Token plus directory permissions                                                                      |
+| Dev and test           | Same transport on the Windows dev PC, in CI and on the laptop                                                                                            | Windows needs a different transport, so two variants to test                                          |
+| Operational complexity | Port selection and port conflicts                                                                                                                        | Stale socket files; path-length limits                                                                |
+
+TCP wins on one-code-path simplicity, and its weaker isolation is acceptable for a single-user
+laptop when the constraints below are enforced. A Unix socket can be added later as a hardening
+option through a new decision.
+
+**Constraints** (all mandatory; they extend ADR-030):
+
+1. Bind explicitly to `127.0.0.1`. No wildcard (`0.0.0.0`, `::`), no LAN or other interfaces, no
+   public listener, no cloud relay, no remote access in M1.
+   - _Implementation note:_ `server.host` in `src/config/schema.ts` currently also accepts `::1`.
+     M1a must narrow it to `127.0.0.1`.
+2. Every protected request must carry the token in an `Authorization: Bearer` header.
+   - The token is 256 bits from `crypto.randomBytes`, compared with `crypto.timingSafeEqual`.
+   - It is never accepted in a URL, query string or cookie, and never logged.
+3. **Token storage:** a file in AMOS's private state directory, created with `ensurePrivateFile`
+   (`0600`, in a `0700` directory whose ancestors pass the SEC-02 checks).
+   - On Windows it relies on the per-user ACLs of `%LOCALAPPDATA%` (no mode checks; development
+     only).
+4. **Token lifecycle:**
+   - a new token at every daemon start;
+   - the CLI reads the file for each invocation;
+   - the daemon deletes it on clean shutdown;
+   - a token left by a crashed daemon is useless, because the next start replaces it before
+     listening.
+5. **`Host` header:** must be exactly `127.0.0.1:<port>`. Anything else is rejected before
+   authentication, which defeats DNS rebinding.
+6. **`Origin` header:** any request that carries one is rejected. The CLI never sends it, and there
+   is no browser client and no CORS in M1. A cross-site page cannot add the `Authorization` header
+   without a CORS preflight, which is never granted.
+7. **Limits and well-formedness:**
+   - request body size limit;
+   - header and idle timeouts;
+   - JSON-only bodies, validated with zod;
+   - malformed requests are rejected with no partial processing.
+8. **Single instance:** an exclusive lock file in the state directory. `EADDRINUSE` on the configured
+   port is a startup failure, not a reason to try another port or interface.
+9. **No automatic fallback to any other transport or address.** If `127.0.0.1:<port>` cannot be
+   used, the daemon refuses to start and says why.
+10. **Authentication ≠ authorisation.** The token proves only that the caller is a local client of
+    this owner's daemon.
+    - Approving a pending action is a separate API action, bound to that action and to a
+      per-approval secret. That secret is delivered only to the client that is showing the prompt.
+    - M2 tools run sandboxed, without access to the state directory, so they cannot read the token
+      or the approval secrets. Execution permissions stay with the policy engine (ADR-006).
+    - M1 has no effectful tools, so no approvals are exercised yet.
+11. **Shutdown:**
+    - on `SIGTERM`/`SIGINT` or `amos` stop, stop accepting connections;
+    - mark running tasks `interrupted`;
+    - cancel provider streams;
+    - delete the token file and release the lock.
+
+**Open implementation-level questions** (decide in M1a, not architectural):
+
+- whether `amos chat` auto-starts `amosd` or requires an explicit start (recommended: explicit
+  start in M1, so there is no hidden background process);
+- how a stale lock from a crashed daemon is detected;
+- the exact approval-secret flow (needed in M2).
+
+## ADR-033 Budget accounting in UTC (T-2) — adopted (2026-11-29)
+
+All budget accounting uses **UTC**:
+
+- **Daily period:** from 00:00:00 UTC to the next 00:00:00 UTC.
+- **Monthly period:** from 00:00:00 UTC on the 1st of the month to 00:00:00 UTC on the 1st of the
+  next month.
+- **Storage:** every ledger timestamp (reservation, settlement, audit record) is a UTC ISO 8601
+  string, written from `Date` in UTC, never from a local-time string.
+
+Local time may be displayed later but never changes accounting. Changing the device time zone
+cannot reset or move a budget period. Accounting is identical on Windows and Linux.
+
+**For you on the laptop (UTC+8):** the daily budget resets at **08:00 local time**, and the monthly
+one at 08:00 on the 1st.
+
+How periods apply:
+
+- **Reservations** belong to the period of their reservation timestamp.
+- **Settlement** adjusts the same reservation's entry, even if it arrives after a period boundary.
+  A stream that runs past midnight UTC is charged to the period in which it was reserved.
+- **Retries** are new reservations, each in the period of its own timestamp.
+- **Continuations:** a follow-up message is a new task (ADR-023). It reserves in the current period
+  and counts against the same daily and monthly budgets.
+- **Task budget:** the $0.05 cap is per task across all its requests, whichever periods they fall
+  in. A task must also fit the daily and monthly remainders at each reservation.
+- **Clock changes:** moving the system clock backwards could make an earlier period look current.
+  You, the only user, are trusted with the clock, so this is accepted. M1a should still refuse a
+  reservation timestamp earlier than the newest ledger entry by more than a small tolerance, and log
+  it (implementation-level).
+
+## ADR-034 Oversized input is refused, never trimmed (T-3) — adopted (2026-11-29)
+
+If a model request's conservatively estimated input (ADR-035) would exceed **8,000 tokens**, AMOS
+**refuses** it. It never silently truncates, trims or drops any part of it. "Input" means
+everything AMOS would send in that request:
+
+- the system prompt;
+- conversation history;
+- the new user message;
+- any tool results.
+
+So the rule covers history as well as the new message.
+
+The refusal:
+
+- is explicit and understandable: it says the request exceeded the supported limit, by roughly how
+  much, and what you can do (shorten the message, or start a new conversation);
+- happens **before** the egress gate and the transport, so nothing is sent to any provider;
+- reserves and consumes **no** budget;
+- ends the task `failed` with reason `input_too_large`;
+- is logged with sizes and token estimates only. The refused content is not written to logs or the
+  audit record, and is not stored as a conversation message.
+
+**Consequence to know about:** with an 8,000-token cap and no trimming, a long conversation will
+eventually be refused, after which a new conversation is needed. That is the intended trade-off
+for M1.
+
+Future chunking, summarisation or context management (M4) must be a deliberate, visible operation
+that you can see and control. It must never bypass the token limits, privacy labels, egress gate or
+budgets. It is not part of M1.
+
+## ADR-035 Token estimation with a 20% safety margin (T-4) — adopted (2026-11-29)
+
+AMOS estimates tokens before a request because providers count tokens with their own tokenizers,
+which are not available locally for every provider. The estimates are therefore approximate. Chinese
+and English text also differ greatly in tokens per character. Provider-reported usage, after the
+request, is the reference.
+
+A **20% conservative margin** applies wherever an estimate is used to decide whether something
+fits: `conservative = ceil(estimate × 1.20)`.
+
+| Use                                                              | Rule                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **8,000-token input cap**                                        | The conservative estimate of the exact rendered request must be ≤ 8,000, otherwise refuse (ADR-034). In effect, the raw estimate must be ≤ ~6,666. The margin makes the cap stricter, never looser.                                                                               |
+| **1,500-token output cap**                                       | Sent to the provider as the request's output limit, in the provider's own parameter. That is an exact provider-side cap, so no margin applies to it. If a provider ignores it, AMOS stops the stream client-side once the conservative estimate of streamed output reaches 1,500. |
+| **Cost reservation**                                             | Worst case = conservative input estimate × input price + 1,500 × output price. It must fit the task, day and month remainders (ADR-029, ADR-033).                                                                                                                                 |
+| **Settlement**                                                   | Provider-reported usage × configured price replaces the reservation and is authoritative for the ledger. Without reported usage, the reservation stays booked and is marked "unverified".                                                                                         |
+| **Retries, continuations, streaming, several requests per task** | Each request is estimated and reserved on its own. The margin applies per request and never accumulates into permission to exceed a limit.                                                                                                                                        |
+
+The margin never permits exceeding a limit. The hard limits stay exactly:
+
+- 8,000 input tokens and 1,500 output tokens **per request**;
+- $0.05 per task, $0.10 per day and $2.00 per calendar month, **cumulative**.
+
+**Residual risk, disclosed:** if a provider reports more input tokens than the conservative
+estimate (the margin was too small), the settled cost can exceed the reservation. A cap can then
+be overshot by at most that one request's estimation error. After such an overrun, no further cloud
+request is allowed in a period whose remainder is exhausted. The overrun is logged, so the margin
+can be reviewed with real data.
+
+Some models count reasoning tokens outside the output limit. Unless a provider guarantees that the
+output cap bounds everything billed, such models cannot be used under a money budget. That has to
+be established per provider in M1a.
+
+**Three different estimates, kept separate** (recommended implementation):
+
+1. **Context tokens:** estimated from the exact messages the provider implementation will send,
+   after rendering, not from raw user text. These drive the 8,000 check.
+2. **Payload bytes:** the HTTP body size, limited separately by the transport and the local API
+   (ADR-032), independent of tokens.
+3. **Monetary cost:** tokens × configured USD price, at the levels estimated, usage-reported and
+   billed (ADR-029). Only estimated and usage-reported are visible to AMOS.

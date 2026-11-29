@@ -1,38 +1,39 @@
 # M1 launch gate
 
-_Updated 2026-11-29: confirmations C1, C2 and C3 are owner-approved (ADR-001, ADR-027, ADR-029),
-and SEC-02 is remediated in code (ADR-031). Earlier versions are in git history._
+_Updated 2026-11-29: T-1 to T-4 closed (ADR-032–035). SEC-02 passed in Ubuntu CI. Earlier versions
+are in git history._
 
-## Recommendation: **CONDITIONAL GO — M1a implementation planning can start now**
+## Recommendation: **READY FOR M1a IMPLEMENTATION PLANNING**
 
-Every architecture decision M1 needs is approved. Two conditions remain before specific parts of
-M1a are built:
+Every architecture and technical decision M1 needs is owner-approved and recorded:
 
-1. **SEC-02 must pass on Linux** before AMOS first stores real data. The fix is in code and its rule
-   tests pass on Windows, but its 8 filesystem tests are POSIX-only and have not executed anywhere
-   yet. They will run in Ubuntu CI once the change is committed and pushed (not authorised in this
-   task), and on the laptop.
-2. **The local transport choice (T-1)** must be made before the daemon is built: Unix socket vs
-   loopback TCP (ADR-030).
+- ADR-001, ADR-022–035, including C1–C3 and T-1–T-4;
+- SEC-02 is remediated, and passed in Ubuntu CI.
 
-Nothing in M1 is implemented. No provider integration, benchmark or authenticated request has been
-done.
+The phased blueprint is [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+
+**M1a implementation has not started and needs your authorisation.** Nothing in M1 is implemented,
+and no provider integration, benchmark or authenticated request has been done. The remaining open
+items are implementation-level questions listed per phase in the plan, not architecture decisions.
+
+Recommended, not blocking: run `npm run check` on the ThinkPad at `6c1999d` (expected 275 passed,
+1 skipped) so the local Linux record matches CI.
 
 ## M1 = M1a: CLI-first agent core (owner-approved)
 
-| Area       | Decision                                                                                                                                                                                                                                                | Record                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Runtime    | `amosd` local daemon owns orchestration, task execution, permissions, privacy enforcement and provider routing; `amos` CLI is its client; local-only                                                                                                    | ADR-001 (C1), ADR-030            |
-| Interface  | CLI-first; GUI deferred, unscheduled                                                                                                                                                                                                                    | ADR-022 (D1)                     |
-| Task model | One task per user message; no multi-task orchestration                                                                                                                                                                                                  | ADR-023 (D4)                     |
-| Local API  | Built-in `node:http` + SSE, small router, no framework                                                                                                                                                                                                  | ADR-024 (D6)                     |
-| Models     | Shipped, configurable model defaults file; selection is configuration                                                                                                                                                                                   | ADR-025 (D7)                     |
-| Proxy      | None; the M0.5 env-proxy refusal stays                                                                                                                                                                                                                  | ADR-026 (D8), ADR-020            |
-| Providers  | Shared interface, **separate implementations** for DeepSeek, Model Studio, Ollama; capabilities explicit; no bypass of gate or transport                                                                                                                | ADR-027 (C2); ADR-005 superseded |
-| Privacy    | `local_only` never to cloud; `personal` only with explicit authorisation; `public` still through the gate; unclassified = `local_only`                                                                                                                  | ADR-028, ADR-006                 |
-| Budget     | 8,000 input / 1,500 output tokens **per request** (local and cloud); **cumulative** $0.05/task, $0.10/day, $2.00/month; USD prices with a date; cloud opt-in; local preferred; no silent cloud fallback; no unknown-price requests; reserve-then-settle | ADR-029 (C3)                     |
+| Area       | Decision                                                                                                                                                                                                                                                                                                                                                | Record                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Runtime    | `amosd` local daemon owns orchestration, task execution, permissions, privacy enforcement and provider routing; `amos` CLI is its client; local-only; **loopback TCP on `127.0.0.1`**, token-authenticated (loopback is not an authentication boundary)                                                                                                 | ADR-001 (C1), ADR-030, ADR-032 (T-1) |
+| Interface  | CLI-first; GUI deferred, unscheduled                                                                                                                                                                                                                                                                                                                    | ADR-022 (D1)                         |
+| Task model | One task per user message; no multi-task orchestration                                                                                                                                                                                                                                                                                                  | ADR-023 (D4)                         |
+| Local API  | Built-in `node:http` + SSE, small router, no framework                                                                                                                                                                                                                                                                                                  | ADR-024 (D6)                         |
+| Models     | Shipped, configurable model defaults file; selection is configuration                                                                                                                                                                                                                                                                                   | ADR-025 (D7)                         |
+| Proxy      | None; the M0.5 env-proxy refusal stays                                                                                                                                                                                                                                                                                                                  | ADR-026 (D8), ADR-020                |
+| Providers  | Shared interface, **separate implementations** for DeepSeek, Model Studio, Ollama; capabilities explicit; no bypass of gate or transport                                                                                                                                                                                                                | ADR-027 (C2); ADR-005 superseded     |
+| Privacy    | `local_only` never to cloud; `personal` only with explicit authorisation; `public` still through the gate; unclassified = `local_only`                                                                                                                                                                                                                  | ADR-028, ADR-006                     |
+| Budget     | 8,000 input / 1,500 output tokens **per request** (local and cloud); **cumulative** $0.05/task, $0.10/day, $2.00/month in **UTC** periods; USD prices with a date; cloud opt-in; local preferred; no silent cloud fallback; no unknown-price requests; reserve-then-settle with a **20%** estimation margin; oversized input **refused, never trimmed** | ADR-029 (C3), ADR-033–035 (T-2–T-4)  |
 
-## Already implemented (M0–M0.5, plus SEC-02 in this change)
+## Already implemented (M0–M0.5 and SEC-02)
 
 - Egress gate with required per-provider `allowPersonalData`, and clearances bound to an origin.
 - Secret-value scan of outbound bodies.
@@ -44,23 +45,35 @@ done.
   - URL-credential refusal.
 - Conservative privacy defaults.
 - Private storage: `0700` directories and `0600` files; **ancestor directories checked** (SEC-02,
-  pending a Linux run).
+  passed in Ubuntu CI run 46262421097; ThinkPad run not yet reported).
 - Task state machine; strict config; `amos doctor`; boundary tests.
 
-## Remaining conditions and technical decisions
+## Decisions closed on 2026-11-29
 
-| #       | Item                                                           | Blocks                    | Status / recommendation                                                                                                 |
-| ------- | -------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **S1**  | SEC-02 filesystem tests run on Linux (Ubuntu CI and/or laptop) | First persisted user data | Commit and push this change, then run `npm run check` on the laptop (expect 0 failures; Linux shows 1 skipped)          |
-| **T-1** | IPC transport: Unix domain socket vs loopback TCP              | `amosd`                   | Recommended: a Unix socket in the private state dir on Linux/macOS, loopback TCP only for Windows development (ADR-030) |
-| **T-2** | Budget day/month time zone                                     | Budget component          | Recommended: the laptop's local time zone                                                                               |
-| **T-3** | Over-long input: trim history or refuse                        | Context handling          | Recommended: trim the oldest turns; refuse if the current message alone exceeds 8,000                                   |
-| **T-4** | Token-estimate safety margin                                   | Budget component          | Recommended: configurable, starting at 1.25×                                                                            |
+| #   | Decision                                                                                                           | Record  |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ------- |
+| S1  | SEC-02 verified on Linux in Ubuntu CI (run 46262421097, `6c1999d`). A local ThinkPad run is separately recommended | ADR-031 |
+| T-1 | Daemon IPC: loopback TCP on `127.0.0.1`, token-authenticated, `Host`/`Origin` checks, no fallback                  | ADR-032 |
+| T-2 | Budget periods in UTC (daily 00:00 UTC; monthly 00:00 UTC on the 1st)                                              | ADR-033 |
+| T-3 | Oversized input refused, never trimmed; nothing sent, no budget used                                               | ADR-034 |
+| T-4 | 20% token-estimation margin; never loosens a hard limit                                                            | ADR-035 |
+
+Implementation-level items recorded in the decisions and the plan (not blockers):
+
+- narrow `server.host` to `127.0.0.1`;
+- change provider `kind` per C2;
+- explicit vs auto-start of the daemon;
+- stale-lock detection;
+- approval-secret flow (M2);
+- Ollama API choice;
+- reasoning-token billing per model;
+- defaults-file location;
+- `secure_delete` scope.
 
 Configuration needed before _testing_ (not before coding):
 
 - your cloud account(s);
-- `privacy.allowPersonalData` for each provider (default stance: `false`);
+- `privacy.allowPersonalData` per provider (default stance: `false`);
 - USD prices with a date for each cloud model;
 - which local model to pull into Ollama.
 
@@ -68,23 +81,28 @@ Configuration needed before _testing_ (not before coding):
 
 | Component                               | Must exist first                                                                                                                                                                                                        |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First persisted user data               | S1; labels stored with every message (ADR-028); a `secure_delete` decision for content tables                                                                                                                           |
+| First persisted user data               | S1 (met in CI); labels stored with every message (ADR-028); a `secure_delete` decision for content tables; refused input is never stored (ADR-034)                                                                      |
 | Provider implementations                | Follow the SEC-07 rules: bodies only from declared `contents`, no data in URLs, API key only in `Authorization` via `SecretStore.require`. Establish each provider's real behaviour first (ADR-027 "not verified" list) |
-| Budget enforcement                      | T-2, T-4; prices configured; cloud opt-in defaulting to off; atomic reservation in SQLite                                                                                                                               |
+| Budget enforcement                      | ADR-033 (UTC periods) and ADR-035 (20% margin); prices configured; cloud opt-in defaulting to off; atomic reservation in SQLite                                                                                         |
 | Cloud fallback                          | Off by default; never local → cloud without explicit configuration                                                                                                                                                      |
-| `amosd` and local API                   | T-1; ADR-030 properties (token `0600`, constant-time compare, `Host`/`Origin` checks for TCP, single-instance lock, limits)                                                                                             |
+| `amosd` and local API                   | ADR-030 and ADR-032 constraints: bind `127.0.0.1` only, token `0600` with defined lifecycle, constant-time compare, `Host`/`Origin` rejection, limits, single-instance lock, no fallback                                |
 | Any tool other than the in-memory no-op | The M2 policy engine; until then the tool registry refuses effectful tools in code                                                                                                                                      |
 
-## Recommended M1a build order
+## M1a build order
 
-1. Provider interface and capability types; the model defaults file (data); the Ollama
-   implementation against a local fake server, then real local Ollama.
-2. Conversation, task and usage tables (after S1), including stored labels.
-3. Budget reservation and settlement library (after T-2/T-4), tested against fake usage data.
-4. DeepSeek and Model Studio implementations against fake servers; then one real call each, with
-   your key, inside the budget.
-5. Agent loop (one task per message, no-op tool only); cancellation; recovery.
-6. `amosd` with the chosen IPC transport (after T-1); `amos chat`.
+See [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) for the ten phases, with goals,
+dependencies, tests, security gates and acceptance criteria:
+
+1. provider interface and model defaults;
+2. Ollama;
+3. storage;
+4. budget library;
+5. DeepSeek and Model Studio against fake servers;
+6. authorised smoke tests;
+7. agent loop;
+8. `amosd` and `amos chat`;
+9. IPC authentication and lifecycle;
+10. testing and security review.
 
 ## Unverified technical dependencies
 
@@ -97,13 +115,16 @@ Configuration needed before _testing_ (not before coding):
 
 ## Security limitations carried into M1
 
-- **SEC-02:** fixed in code; Linux verification pending (S1).
+- **SEC-02:** fixed and verified in Ubuntu CI; ThinkPad run not yet reported.
 - **SEC-06 (Low, open):** CI actions are pinned by tag, not by SHA.
 - **SEC-07 (Info):** the gate trusts the provider implementation's body builder, and `GET` URLs
   could carry data (code-review rules).
 - **Budgets:** enforced only on estimated and usage-reported costs, never on actual billing; the
   provider console limits are the backstop (ADR-029).
-- **IPC:** no peer-credential check is possible without a native addon (ADR-030).
+- **IPC:** loopback TCP is reachable by every local user and process, so only the token protects it
+  (ADR-032), and no peer-credential check is possible without a native addon (ADR-030).
+- **Budget estimates:** a cap can be overshot by at most one request's estimation error if a
+  provider reports more tokens than the 20% margin covered (ADR-035).
 
 ## M1 acceptance criteria
 
@@ -120,6 +141,12 @@ Configuration needed before _testing_ (not before coding):
   - a request whose reservation does not fit is not sent;
   - an unknown price means no request;
   - concurrent reservations cannot overspend (tests).
+  - periods roll over at 00:00 UTC and are unaffected by the device time zone (tests with `TZ`
+    varied; ADR-033).
+- [ ] **Oversized input:**
+  - a request whose conservative (+20%) input estimate exceeds 8,000 tokens is refused;
+  - nothing is trimmed, nothing is sent, and no budget is reserved;
+  - the refused content is not logged or stored (tests; ADR-034, ADR-035).
 - [ ] **Provider isolation:** each provider implementation has its own fake-server tests (streaming,
       tool-call fragments, usage, error mapping, `Retry-After`). None of them can reach the network
       except through the clearance and `HttpClient` (boundary test).

@@ -104,8 +104,8 @@ npm run check
 Expected on Linux (with the SEC-02 fix, 2026-11-29): typecheck clean, Biome clean, **22 files, 275
 passed, 1 skipped** (the skipped one is Windows-only), secret scan clean, build OK. On Windows the
 same suite shows 253 passed and 23 skipped: the 23 are POSIX permission tests. 15 of them passed
-on the laptop at M0.1 and in Ubuntu CI; the **8 SEC-02 ancestor tests have not run on Linux yet**,
-so this run is their first. Any failure: copy the full output.
+on the laptop at M0.1 and in Ubuntu CI. The 8 SEC-02 ancestor tests have passed in **Ubuntu CI**
+(run 46262421097) but **not yet on the ThinkPad**, so this is their first local run. Any failure: copy the full output.
 
 ## 6. Configuration and secrets (3 min)
 

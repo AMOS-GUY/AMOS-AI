@@ -7,8 +7,8 @@ must be decided before writing M1 code?
 ## Verdict
 
 > **Superseded.** D1–D8 were decided on 2026-11-26 and C1–C3 on 2026-11-29; see "Status of
-> every decision" below and [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md) for what remains open (S1,
-> T-1 to T-4). The verdict below is the original 2026-11-20 assessment.
+> every decision" below and [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md) (T-1 to T-4 were closed on
+> 2026-11-29, ADR-032–035). The verdict below is the original 2026-11-20 assessment.
 
 **The foundation is ready. The M1 design is not, yet.** M0's config, secrets, logging, storage
 wrapper, task state machine, capability schema and egress rules are usable as they are. But **eight
@@ -131,24 +131,24 @@ a fake cloud provider, even through fallback.
 The tables after this one are the original analysis (2026-11-20) and are kept as the record of the
 options considered. **This table is the current status.**
 
-| Decision                              | Status                                                                                                                                   | Record           |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| D1 Scope                              | **Approved:** CLI-first; GUI deferred, not in M1 (no M1b)                                                                                | ADR-022          |
-| D2 Personal data                      | Implemented in M0.1 as option (a); **approved** as policy                                                                                | ADR-016, ADR-028 |
-| D3 Browser auth                       | **Deferred** with the GUI                                                                                                                | ADR-022          |
-| D4 Task model                         | **Approved:** one task per user message                                                                                                  | ADR-023          |
-| D5 Connect timeout                    | Implemented in M0.1 as option (b)                                                                                                        | ADR-018          |
-| D6 HTTP layer                         | **Approved:** built-in `node:http` + small router                                                                                        | ADR-024          |
-| D7 Model defaults                     | **Approved:** shipped configurable defaults file (no prices)                                                                             | ADR-025          |
-| D8 Proxy                              | **Approved:** none in M1; env-proxy refusal kept                                                                                         | ADR-026          |
-| Providers                             | **Approved:** DeepSeek, Model Studio (Qwen), Ollama                                                                                      | ADR-027          |
-| Budget                                | **Approved:** ultra-budget policy; definitions confirmed (C3, 2026-11-29): token limits per request, money limits cumulative, USD prices | ADR-029          |
-| ADR-001 `amosd` + CLI client          | **Approved** (C1, 2026-11-29); IPC transport still open (T-1)                                                                            | ADR-001, ADR-030 |
-| ADR-004 React + Vite                  | **Deferred** with the GUI                                                                                                                | ADR-004          |
-| ADR-005 One OpenAI-compatible adapter | **Superseded** (C2, 2026-11-29): separate implementations behind a shared interface                                                      | ADR-027          |
-| ADR-006 Policy in code                | **Approved** (via the privacy policy)                                                                                                    | ADR-006          |
-| ADR-007 bubblewrap                    | Proposed (M2)                                                                                                                            | ADR-007          |
-| ADR-008 Release tarball               | Proposed (M2.5)                                                                                                                          | ADR-008          |
+| Decision                              | Status                                                                                                                                   | Record                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| D1 Scope                              | **Approved:** CLI-first; GUI deferred, not in M1 (no M1b)                                                                                | ADR-022                   |
+| D2 Personal data                      | Implemented in M0.1 as option (a); **approved** as policy                                                                                | ADR-016, ADR-028          |
+| D3 Browser auth                       | **Deferred** with the GUI                                                                                                                | ADR-022                   |
+| D4 Task model                         | **Approved:** one task per user message                                                                                                  | ADR-023                   |
+| D5 Connect timeout                    | Implemented in M0.1 as option (b)                                                                                                        | ADR-018                   |
+| D6 HTTP layer                         | **Approved:** built-in `node:http` + small router                                                                                        | ADR-024                   |
+| D7 Model defaults                     | **Approved:** shipped configurable defaults file (no prices)                                                                             | ADR-025                   |
+| D8 Proxy                              | **Approved:** none in M1; env-proxy refusal kept                                                                                         | ADR-026                   |
+| Providers                             | **Approved:** DeepSeek, Model Studio (Qwen), Ollama                                                                                      | ADR-027                   |
+| Budget                                | **Approved:** ultra-budget policy; definitions confirmed (C3, 2026-11-29): token limits per request, money limits cumulative, USD prices | ADR-029                   |
+| ADR-001 `amosd` + CLI client          | **Approved** (C1, 2026-11-29); transport: loopback TCP `127.0.0.1` (T-1, ADR-032)                                                        | ADR-001, ADR-030, ADR-032 |
+| ADR-004 React + Vite                  | **Deferred** with the GUI                                                                                                                | ADR-004                   |
+| ADR-005 One OpenAI-compatible adapter | **Superseded** (C2, 2026-11-29): separate implementations behind a shared interface                                                      | ADR-027                   |
+| ADR-006 Policy in code                | **Approved** (via the privacy policy)                                                                                                    | ADR-006                   |
+| ADR-007 bubblewrap                    | Proposed (M2)                                                                                                                            | ADR-007                   |
+| ADR-008 Release tarball               | Proposed (M2.5)                                                                                                                          | ADR-008                   |
 
 ### Existing ADRs (original analysis, 2026-11-20)
 
@@ -180,8 +180,8 @@ options considered. **This table is the current status.**
 - [x] Providers chosen: DeepSeek, Model Studio, Ollama (ADR-027); accounts and keys are configuration
 - [x] D1–D8 decided, approved or deferred; ADR-004 deferred, ADR-006 approved
 - [x] C1 (ADR-001 daemon) and C2 (separate provider implementations) approved 2026-11-29
-- [x] C3 budget definitions approved 2026-11-29; T-1 to T-4 remain (M1_LAUNCH_GATE)
-- [x] SEC-02 fixed in code (ADR-031); [ ] Linux run of its filesystem tests (S1)
+- [x] C3 budget definitions approved 2026-11-29; T-1 to T-4 closed 2026-11-29 (ADR-032–035)
+- [x] SEC-02 fixed (ADR-031) and passed in Ubuntu CI (run 46262421097); ThinkPad run recommended
 - [x] Git email: repo-local noreply address since `afc702c` (published history unchanged)
 - [x] M0.1 hardening commit done
 - [ ] Node 24.22.3 on the dev PC (F7) — recommended, owner action

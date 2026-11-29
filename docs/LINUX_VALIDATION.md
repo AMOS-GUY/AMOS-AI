@@ -118,9 +118,20 @@ You report validating the M0.5 commits (`fbe88cf`) on the laptop. No test counts
 provided, so none are recorded here. If you want the record complete, add the `npm run check`
 summary line (expected: 261 passed, 1 skipped) and the `doctor` proxy line.
 
-## To re-run after M0.5
+## SEC-02 (ancestor checks): CI vs local (2026-11-29)
 
-The M0.5 commits are local to the dev PC until you push them. After pushing, on the laptop:
+| Where                      | Result                                                                                                                 | Source                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Ubuntu CI (ubuntu-24.04)   | Run 46262421097 on `6c1999d`: every step passed. The 8 SEC-02 filesystem tests skip only on Windows, so they ran there | (CI), step results via the public API; per-test output needs a GitHub sign-in |
+| ThinkPad (Linux Mint 22.2) | **Not yet run / not reported**                                                                                         | —                                                                             |
+| Windows dev PC             | 6 rule tests passed; 8 filesystem tests skipped (POSIX-only)                                                           | (A)                                                                           |
+
+CI is a clean Ubuntu runner, not your machine. Your real `~/.local/share` and home-directory
+permissions are only exercised by a local run (and by `amos doctor`, which reports unsafe ancestors).
+
+## To re-run (current: `6c1999d`)
+
+`6c1999d` is on GitHub. On the laptop:
 
 ```bash
 git pull
@@ -129,5 +140,4 @@ npm run check
 node dist/cli/main.js doctor
 ```
 
-Expect **261 passed, 1 skipped** at `fbe88cf`, or **275 passed, 1 skipped** once the SEC-02 change
-(2026-11-29) is included, plus a `proxy` line in `doctor`. Record the result here.
+Expect **275 passed, 1 skipped** at `6c1999d` (it was 261/1 at `fbe88cf`), plus a `proxy` line in `doctor`. Record the result here.

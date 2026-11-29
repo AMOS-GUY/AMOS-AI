@@ -67,7 +67,8 @@ UI, CLI, later the remote dashboard) talk to it over a localhost HTTP API with S
 - The daemon is local-only, with no non-loopback listener.
 - The IPC requirements are in ADR-030: token authentication, single owner, `Host`/`Origin` checks
   on TCP, a single-instance lock and request limits.
-- Still open: a Unix domain socket vs loopback TCP (T-1).
+- Transport (T-1, ADR-032): loopback TCP on `127.0.0.1` only. Loopback is not an authentication
+  boundary: every request needs the token, and `Host`/`Origin` are checked; there is no fallback.
 
 Not implemented yet.
 

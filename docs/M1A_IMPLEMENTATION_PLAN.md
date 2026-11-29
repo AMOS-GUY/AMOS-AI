@@ -1,0 +1,165 @@
+# M1a implementation plan (blueprint, 2026-11-29)
+
+**Status: plan only. M1a implementation has not started.** You need to authorise implementation
+before any phase begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
+ADR-022–035), and the gate is [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
+
+This plan is based on the repository as it is at `6c1999d`. Paths marked _(new)_ do not exist
+yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the plan says **open
+(implementation-level)** instead of inventing an answer.
+
+## Ground rules for every phase
+
+- **Tests first or alongside:** `npm run check` must pass on Windows. Each phase ends with a pushed
+  commit whose Ubuntu CI run passes. Linux-only behaviour counts as verified only by CI or by a
+  laptop run, never by Windows.
+- **No real provider calls** except in phase 6, and only after you explicitly authorise it.
+- **Unchanged guarantees:**
+  - nothing bypasses `EgressGate.authorizeForProvider` → `HttpClient` (boundary test);
+  - nothing weakens private storage (ADR-019, ADR-031), the env-proxy refusal (ADR-020) or the
+    privacy defaults (ADR-028);
+  - no dependency is added without a separate decision.
+- **Limits are fixed:**
+  - 8,000 input / 1,500 output tokens per request, with a 20% estimation margin (ADR-035);
+  - $0.05/task, $0.10/day and $2.00/month, cumulative, in UTC (ADR-029, ADR-033);
+  - refuse, never trim (ADR-034).
+
+## Phase 1 — Provider interface, capability types, model defaults
+
+|                   |                                                                                                                                                                                                                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | One shared provider interface; explicit capabilities; a shipped model defaults file                                                                                                                                                                                                                |
+| **Scope**         | Interface types (complete response, optional stream, usage with `reported` / `estimated` origin, capabilities, health); a model defaults data file validated by the existing `modelCapabilitiesSchema`; config schema change from `kind: "openai-compatible"` to one kind per provider family (C2) |
+| **Depends on**    | —                                                                                                                                                                                                                                                                                                  |
+| **Modules**       | `src/core/provider.ts` (existing: capability schema, `ProviderErrorKind`, `meetsRequirements`); `src/providers/` _(new)_; `src/config/schema.ts` (provider `kind`); the model defaults file _(new; location open)_                                                                                 |
+| **Tests**         | Interface conformance helpers; defaults file validates and contains no prices; config rejects unknown kinds; `meetsRequirements` filtering against the defaults                                                                                                                                    |
+| **Security gate** | Capabilities default to the conservative values; a provider cannot declare itself `location: local` unless its base URL is loopback (existing rule)                                                                                                                                                |
+| **Acceptance**    | Types compile; schema migration documented in README/config example; boundary test unchanged                                                                                                                                                                                                       |
+| **Out of scope**  | Any network call; any provider implementation                                                                                                                                                                                                                                                      |
+| **Open**          | The defaults file's path and format (YAML to match `config.yaml` is the default assumption); whether existing `openai-compatible` configs get a migration error (recommended, like `connectTimeoutMs`)                                                                                             |
+
+## Phase 2 — Ollama implementation (local)
+
+|                   |                                                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | A working local provider, the privacy baseline                                                                                                                                                           |
+| **Scope**         | Request building, streaming parsing, usage, error mapping and the output-limit parameter for Ollama                                                                                                      |
+| **Depends on**    | Phase 1                                                                                                                                                                                                  |
+| **Modules**       | `src/providers/ollama` _(new)_; uses `src/core/egress-gate.ts` and `src/net/http.ts`                                                                                                                     |
+| **Tests**         | A fake Ollama server on loopback: streaming, a complete response, usage present/absent, every error kind, timeouts (existing transport), cancellation, client-side output stop when the limit is ignored |
+| **Security gate** | Bodies only via clearance (`local_only` allowed only because `location: local` + `allowPersonalData: true`); offline mode works; env-proxy refusal still blocks                                          |
+| **Acceptance**    | Fake-server suite passes; one manual run against your local Ollama, recorded (no cost, no key)                                                                                                           |
+| **Out of scope**  | Cloud providers; budgets; tools                                                                                                                                                                          |
+| **Open**          | Whether the implementation uses Ollama's native API or its OpenAI-compatible endpoint. Decide by testing which reports usage and honours the output limit reliably                                       |
+
+## Phase 3 — Storage foundation
+
+|                   |                                                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | Persisted conversations, tasks and labelled messages                                                                                                                                            |
+| **Scope**         | Migrations for conversations, tasks (one per user message, ADR-023), messages with a privacy label each (ADR-028), task events (append-only)                                                    |
+| **Depends on**    | Phase 1. SEC-02 gate S1 is met in CI (run 46262421097); the laptop run is recommended before real data                                                                                          |
+| **Modules**       | `src/storage/migrations.ts` (existing, append-only), `src/storage/` repositories _(new)_, `src/core/task.ts` (existing state machine)                                                           |
+| **Tests**         | Migration up/refusal (existing patterns); restart turns `running` into `interrupted` (`statusAfterRestart`); labels are required (no unlabelled message); refused input (ADR-034) is not stored |
+| **Security gate** | DB opened only via `openDatabase` (private dir, ancestors, `0600`, `temp_store=MEMORY`); `PRAGMA secure_delete` decision applied to content tables                                              |
+| **Acceptance**    | Repositories tested; schema reviewed; POSIX tests pass in CI                                                                                                                                    |
+| **Out of scope**  | Memory/RAG; document storage                                                                                                                                                                    |
+| **Open**          | `secure_delete` scope (recommended: content tables); short transactions with batched stream writes, given the synchronous `node:sqlite` API                                                     |
+
+## Phase 4 — Budget reservation and settlement library
+
+|                   |                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | Cumulative budget enforcement that cannot be bypassed                                                                                                                                                                                                                                                                                                                                 |
+| **Scope**         | Config: cloud opt-in switch (default off), per-model USD prices with an effective date, budget limits. Ledger tables. Reservation (worst case, 20% margin on input, 1,500 output) checked against task/day/month remainders in UTC; settlement from reported usage; "unverified" marking; overrun logging                                                                             |
+| **Depends on**    | Phase 3 (ledger tables)                                                                                                                                                                                                                                                                                                                                                               |
+| **Modules**       | `src/budget/` _(new; name open)_, `src/config/schema.ts` (new `budget`/`cloud`/price sections), `src/storage/`                                                                                                                                                                                                                                                                        |
+| **Tests**         | Each cap separately; cumulative across requests and retries; concurrent reservations cannot both fit (atomic transaction); UTC day/month boundaries (a stream crossing midnight is charged to its reservation period); changing `TZ` changes nothing; unknown price → no request; missing usage → reservation stays, marked unverified; overrun disclosure; clock-backwards tolerance |
+| **Security gate** | Fail closed everywhere; never labels an estimate as billing                                                                                                                                                                                                                                                                                                                           |
+| **Acceptance**    | Every rule above has a passing test; config documented in the example with prices left for you to fill in                                                                                                                                                                                                                                                                             |
+| **Out of scope**  | Any provider call; billing APIs                                                                                                                                                                                                                                                                                                                                                       |
+| **Open**          | Token estimator implementation (script-aware heuristic; no tokenizer dependency without a decision); currency precision (recommended: integer micro-dollars)                                                                                                                                                                                                                          |
+
+## Phase 5 — DeepSeek and Model Studio implementations (fake servers only)
+
+|                   |                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Goal**          | Separate cloud implementations (C2), tested without any real request                                                                                                                 |
+| **Scope**         | Per provider: request building, model naming, streaming and tool-call fragment handling, usage location, reasoning-field stripping, error/rate-limit mapping, output-limit parameter |
+| **Depends on**    | Phases 1, 4                                                                                                                                                                          |
+| **Modules**       | `src/providers/deepseek`, `src/providers/model-studio` _(new)_                                                                                                                       |
+| **Tests**         | Fake servers modelled on each provider's public documentation; `Retry-After`; circuit breaker; retry only before the first byte; each retry reserves again                           |
+| **Security gate** | SEC-07 rules (bodies only from declared contents, no data in URLs, key only in `Authorization` via `SecretStore.require`); `local_only` never reaches them, including via fallback   |
+| **Acceptance**    | Fake-server suites pass; behaviour assumptions listed as "to verify in phase 6"                                                                                                      |
+| **Out of scope**  | Real API calls                                                                                                                                                                       |
+| **Open**          | Which models; whether reasoning tokens are bounded by the output limit (ADR-035 residual risk). Unbounded models stay unusable under a money budget                                  |
+
+## Phase 6 — Controlled real provider smoke tests (needs explicit authorisation)
+
+|                   |                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | Replace assumptions with evidence                                                                                                                                |
+| **Scope**         | With your key, configured prices and budget: one minimal request per provider; record model name, usage reporting, streaming, errors and actual cost vs estimate |
+| **Depends on**    | Phases 4, 5; your authorisation; provider-console spending limits set (recommended)                                                                              |
+| **Tests**         | Manual and recorded; no automated real calls in CI                                                                                                               |
+| **Security gate** | Cloud opt-in on only for the test; `allowPersonalData: false`; only `public` test text                                                                           |
+| **Acceptance**    | Findings recorded; fake servers corrected where reality differed                                                                                                 |
+| **Out of scope**  | Anything beyond a handful of requests within the $0.10 daily budget                                                                                              |
+
+## Phase 7 — Agent loop (no-op tool only)
+
+|                   |                                                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | One task per message: build context → model → (no-op tool) → final report                                                                                 |
+| **Scope**         | Step and time budgets; input-size refusal (ADR-034); cancellation; recovery; local-first routing; no silent local→cloud fallback                          |
+| **Depends on**    | Phases 2–4 (phase 5 for cloud routing)                                                                                                                    |
+| **Modules**       | `src/agent/` _(new)_                                                                                                                                      |
+| **Tests**         | Pure state-transition tests without network; refusal before egress and before reservation; fallback off by default; tool registry refuses effectful tools |
+| **Security gate** | Model output and tool results are untrusted data (ADR-006); no real tools                                                                                 |
+| **Acceptance**    | Loop tested end to end with fake providers                                                                                                                |
+| **Out of scope**  | Real tools, sandbox, approvals UI                                                                                                                         |
+
+## Phase 8 — `amosd` and `amos chat`
+
+|                   |                                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | The daemon as the runtime (C1), the CLI as its client                                                                             |
+| **Scope**         | `node:http` + SSE API on `127.0.0.1` (ADR-032); `amos chat` and daemon start/stop/status commands; schema narrowed to `127.0.0.1` |
+| **Depends on**    | Phase 7                                                                                                                           |
+| **Modules**       | `src/api/` _(new)_, `src/cli/main.ts` (existing command table), `src/config/schema.ts` (`server.host`)                            |
+| **Tests**         | Binds only `127.0.0.1`; `EADDRINUSE` → refuse, no fallback; SSE streaming; restart semantics                                      |
+| **Security gate** | Phase 9 must be complete before this is considered done                                                                           |
+| **Acceptance**    | `amos chat` works with local Ollama through the daemon (manual, recorded)                                                         |
+| **Out of scope**  | GUI; remote access                                                                                                                |
+| **Open**          | Explicit start vs auto-start (recommended: explicit)                                                                              |
+
+## Phase 9 — IPC authentication and lifecycle
+
+|                   |                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | Every ADR-030/ADR-032 constraint enforced and tested                                                                                                                                                                                                             |
+| **Scope**         | Token generation, storage, rotation and deletion; constant-time compare; `Host` and `Origin` rejection; body/header limits; zod-validated JSON; single-instance lock; shutdown → `interrupted`; approval endpoints separated from IPC auth (design hooks for M2) |
+| **Depends on**    | Phase 8                                                                                                                                                                                                                                                          |
+| **Tests**         | No token / wrong token / token in URL → rejected; foreign `Host` and any `Origin` → rejected; oversized/malformed → rejected; second instance refused; token file `0600` (POSIX, CI); token never in logs                                                        |
+| **Security gate** | Security review of the API before M1 is declared done                                                                                                                                                                                                            |
+| **Acceptance**    | All listed tests pass in CI; laptop run recorded                                                                                                                                                                                                                 |
+| **Out of scope**  | Unix-socket transport; remote clients                                                                                                                                                                                                                            |
+| **Open**          | Stale-lock detection method                                                                                                                                                                                                                                      |
+
+## Phase 10 — Testing and security review
+
+|                  |                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**         | M1 acceptance criteria (M1_LAUNCH_GATE) met with evidence                                                                                                                               |
+| **Scope**        | Full suite on Windows, Ubuntu CI and the laptop; a security review of everything added since M0.5 (same method as SECURITY_AUDIT_M0_5); docs updated to "implemented" only where tested |
+| **Acceptance**   | Every M1_LAUNCH_GATE criterion checked with a recorded result                                                                                                                           |
+| **Out of scope** | M2 features                                                                                                                                                                             |
+
+## Dependency summary
+
+```text
+1 ─┬─ 2 ─────────────┐
+   ├─ 3 ── 4 ─┬─ 5 ── 6 (authorised)
+   │          │      │
+   └──────────┴──────┴─ 7 ── 8 ── 9 ── 10
+```
