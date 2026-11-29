@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { isLoopbackHost } from "../core/loopback.ts";
-import { modelCapabilitiesSchema } from "../core/provider.ts";
+import {
+  CLOUD_ONLY_PROVIDER_KINDS,
+  modelCapabilitiesSchema,
+  PROVIDER_KINDS,
+} from "../core/provider.ts";
 
 /**
  * The owner-editable configuration (`config.yaml`) and its defaults.
@@ -117,7 +121,10 @@ const privacySchema = z
 
 const providerSchema = z
   .object({
-    kind: z.literal("openai-compatible"),
+    /** Provider family, one implementation each (C2, ADR-027). */
+    kind: z.enum(PROVIDER_KINDS, {
+      error: () => `must be one of: ${PROVIDER_KINDS.join(", ")}`,
+    }),
     enabled: z.boolean().default(true),
     baseUrl: z.url({ protocol: /^https?$/ }),
     /** Name of the environment variable / secrets.env entry holding the API key. */
@@ -180,6 +187,15 @@ const providerSchema = z
         code: "custom",
         path: ["location"],
         message: "a 'local' provider must point at localhost; remote endpoints are 'cloud'",
+      });
+    }
+    // A loopback URL for a cloud-only family can only be a proxy to the cloud; calling it local
+    // would let local_only data through the egress gate.
+    if (CLOUD_ONLY_PROVIDER_KINDS.has(provider.kind) && provider.location !== "cloud") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["location"],
+        message: `a '${provider.kind}' provider is a cloud service and must use location: cloud`,
       });
     }
   });

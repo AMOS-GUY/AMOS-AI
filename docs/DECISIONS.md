@@ -244,6 +244,16 @@ AMOS ships a model defaults file, data and not code: capability values per known
 Values taken from provider documentation are marked unverified until checked. It must not carry
 prices; see ADR-029.
 
+_Implemented in M1a phase 1 (2026-11-30):_
+
+- **File:** `config/model-defaults.yaml` (YAML, matching `config.yaml`), loaded and validated by
+  `src/providers/model-defaults.ts`.
+- **Entries:** `provisional` (minimal lower-bound capabilities) or `verified` (requires
+  `verifiedOn`). All three shipped entries are provisional.
+- **Overrides:** a `config.yaml` model entry replaces the default entirely.
+- **Guards:** price-like fields are rejected, and nothing is fetched.
+- **Packaging:** the release tarball (ADR-008) must include `config/`.
+
 ## ADR-026 No proxy support in M1 (D8) — adopted (2026-11-26)
 
 M1 makes direct connections only. AMOS must not silently rely on environment proxy configuration.

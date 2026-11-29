@@ -1,11 +1,20 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-11-29 (T-1 to T-4 closed; M1a blueprint written — see [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md))_
+_Last updated: 2026-11-30 (M1a phase 1 — provider foundation — implemented)_
 
 ## Current phase
 
-**Ready for M1a implementation planning. M1a implementation has not started** and needs your
+**M1a phase 1 (provider foundation) is implemented; phases 2–10 have not started.** Each needs your
 authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+
+Phase 1 added:
+
+- the provider interface and contracts (`src/core/provider.ts`);
+- `config/model-defaults.yaml` with three provisional entries and no prices;
+- provider-family config kinds (`ollama`, `deepseek`, `model-studio`), with `openai-compatible`
+  refused.
+
+**No provider implementation exists, and no real provider request has been made.**
 
 Every M1 decision is owner-approved and recorded:
 
@@ -30,7 +39,7 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 | M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                              |
 | M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                            |
 | M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                            |
-| M1 Core agent (CLI)    | Not started — ready for M1a implementation planning; implementation needs your authorisation (M1A_IMPLEMENTATION_PLAN)       |
+| M1 Core agent (CLI)    | **In progress — phase 1 of 10 implemented** (provider foundation); phases 2–10 not started, each needs your authorisation    |
 | GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                              |
 | M2 Tool execution      | Not started                                                                                                                  |
 | M2.5 Laptop checkpoint | Not started                                                                                                                  |
@@ -77,6 +86,7 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 | 2026-11-26 | **Laptop** (owner-reported)                                | validation of the M0.5 commits                                               | reported as validated; no counts provided, none recorded                                 |
 | 2026-11-29 | Windows, Node 24.18.0                                      | SEC-02: `npm run check`; 4 rule mutations                                    | pass — 253 passed, 23 skipped (22 files); all 4 mutations caught                         |
 | 2026-11-29 | GitHub Actions ubuntu-24.04 + windows-latest               | CI run 46262421097 on `6c1999d` (SEC-02 + C1–C3 docs)                        | all steps passed; the 8 SEC-02 POSIX tests ran on Ubuntu (inferred from the step result) |
+| 2026-11-30 | Windows, Node 24.18.0                                      | M1a phase 1: `npm run check`; 6 rule mutations                               | pass — 285 passed, 23 skipped (25 files); all 6 mutations caught                         |
 
 ## Environment findings (dev machine, 2026-11-20)
 

@@ -19,7 +19,7 @@ function configError(raw: unknown, ...fragments: string[]): string {
 }
 
 const cloud = {
-  kind: "openai-compatible",
+  kind: "deepseek",
   baseUrl: "https://api.example.com/v1",
   location: "cloud",
   privacy: { allowPersonalData: false },

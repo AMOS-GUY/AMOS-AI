@@ -117,10 +117,7 @@ describe("loadConfig", () => {
 
   it("refuses secrets in the config file and explains where they belong", () => {
     try {
-      validateConfig(
-        { providers: { deepseek: { kind: "openai-compatible", apiKey: "anything" } } },
-        "test",
-      );
+      validateConfig({ providers: { deepseek: { kind: "deepseek", apiKey: "anything" } } }, "test");
       expect.unreachable();
     } catch (error) {
       const e = error as AmosError;
@@ -134,7 +131,7 @@ describe("loadConfig", () => {
 
 describe("provider config", () => {
   const base = {
-    kind: "openai-compatible",
+    kind: "deepseek",
     apiKeyEnv: "DEEPSEEK_API_KEY",
     location: "cloud",
     privacy: { allowPersonalData: false },
@@ -164,7 +161,7 @@ describe("provider config", () => {
 
   it("allows http only for localhost, and 'local' only for localhost", () => {
     const ollama = {
-      kind: "openai-compatible",
+      kind: "ollama",
       baseUrl: "http://127.0.0.1:11434/v1",
       location: "local",
       privacy: { allowPersonalData: true },
@@ -262,7 +259,7 @@ describe("config/config.example.yaml", () => {
 
   it("documents every provider with an explicit privacy policy", () => {
     const enabled = withExamplesEnabled();
-    expect(enabled.match(/kind: openai-compatible/g)?.length).toBe(
+    expect(enabled.match(/kind: (ollama|deepseek|model-studio)/g)?.length).toBe(
       enabled.match(/^\s+allowPersonalData: (true|false)/gm)?.length,
     );
   });

@@ -96,15 +96,49 @@ Each provider implementation must:
 What varies between providers is **configuration**: `baseUrl`, `apiKeyEnv`, `location`, `privacy` and
 `models`. What varies between provider _protocols_ is **code**, one module each.
 
-## Capability metadata
+## Capability metadata (implemented in M1a phase 1)
 
-- Per model, in config, using the existing `modelCapabilitiesSchema`. Conservative defaults:
-  `toolCalling: none`, `structuredOutput: none`.
-- **Recommended (D7):** ship a `model-presets.yaml` data file with conservative values for the
-  models you choose, overridable in `config.yaml`. Values come from provider documentation and are
-  marked unverified until an M1 smoke test (with your consent, since it costs tokens) confirms
-  them.
-- The router filters candidate models by task requirements (`meetsRequirements`) before routing.
+- **Data only.** Capabilities come from data: the shipped `config/model-defaults.yaml`, or your
+  `config.yaml` entry, which replaces the default for that model entirely. Provider implementations
+  do not declare their own capabilities.
+- **Defaults are conservative.** Absent fields are off (`streaming`, `toolCalling`,
+  `structuredOutput` default to `none`).
+- **Shipped entries are `provisional`:**
+  - `deepseek/deepseek-chat`, `model-studio/qwen-plus`: 8,000 context / 1,500 output, no
+    features;
+  - `ollama/qwen2.5:7b`: 2,048 context, because Ollama's default context is small.
+
+  An entry becomes `verified` only with a `verifiedOn` date, after real evidence (phase 6).
+- **No prices**, ever, in the defaults file; a test enforces it.
+- **Selection only.** `selectModels` / `meetsRequirements` filter candidates. They never authorise
+  anything; the egress gate decides from provider policy alone.
+
+## Provider interface (implemented in M1a phase 1, `src/core/provider.ts`)
+
+`ModelProvider` has:
+
+- `id` and `kind` (`ollama` | `deepseek` | `model-studio`);
+- `complete(request)`;
+- an optional `stream(request)`;
+- `health(signal)`.
+
+`ProviderRequest` carries the model, messages each with a role and a **privacy label**, an
+**explicit `maxOutputTokens`**, and an `AbortSignal`. `assertValidProviderRequest` rejects
+anything malformed.
+
+Responses carry `Usage` with origin:
+
+| Origin        | Meaning                                          |
+| ------------- | ------------------------------------------------ |
+| `reported`    | From the provider; authoritative for settlement  |
+| `estimated`   | Computed by AMOS                                 |
+| `unavailable` | No counts; settlement keeps the full reservation |
+
+A stream is any number of text deltas, at most one usage event, then exactly one terminal `done`
+or `error` (`assertValidStreamSequence`). Health is `ok` | `degraded` | `unavailable`, with a
+UTC timestamp.
+
+**No implementation of this interface exists yet** (phases 2 and 5).
 
 ## Offline mode
 

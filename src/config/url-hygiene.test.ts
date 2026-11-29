@@ -6,12 +6,12 @@ import { isLoopbackHost as loopbackFromTransport } from "../net/http.ts";
 import { validateConfig } from "./load.ts";
 
 const cloud = {
-  kind: "openai-compatible",
+  kind: "deepseek",
   location: "cloud",
   privacy: { allowPersonalData: false },
 };
 const local = {
-  kind: "openai-compatible",
+  kind: "ollama",
   location: "local",
   privacy: { allowPersonalData: true },
 };

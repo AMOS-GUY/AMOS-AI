@@ -11,7 +11,7 @@ describe("model capabilities", () => {
     const caps = modelCapabilitiesSchema.parse({ contextWindow: 32000, maxOutputTokens: 4000 });
     expect(caps.toolCalling).toBe("none");
     expect(caps.structuredOutput).toBe("none");
-    expect(caps.streaming).toBe("full");
+    expect(caps.streaming).toBe("none");
   });
 
   it("rejects inconsistent capability records", () => {

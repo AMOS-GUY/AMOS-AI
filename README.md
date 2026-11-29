@@ -76,6 +76,16 @@ AMOS works with no configuration. To customise, copy
 Environment variables `AMOS_LOG_LEVEL`, `AMOS_LOG_FILE`, `AMOS_OFFLINE`, `AMOS_PORT` override settings
 for one run; `AMOS_CONFIG_DIR`, `AMOS_DATA_DIR`, `AMOS_STATE_DIR` relocate the directories.
 
+**Providers (configuration only so far).**
+
+- Each provider has a `kind` naming its family: `ollama`, `deepseek` or `model-studio`.
+  `deepseek` and `model-studio` are cloud services and must use `location: cloud`.
+- A config that still says `kind: openai-compatible` (from before M1a) is refused with an
+  explanation. AMOS does not guess the family and does not change your file.
+- Model capabilities come from [config/model-defaults.yaml](config/model-defaults.yaml).
+  Capabilities only help choose a model; they never grant permission to send data.
+- No provider can be called yet: the implementations are later M1a phases.
+
 **Privacy (conservative by default).** Data nobody classified is `local_only`: it never leaves this
 machine. Every provider must say `privacy.allowPersonalData: true|false`; `false` means it only ever
 receives data you labelled `public`. `secret` data is never sent anywhere. Details:

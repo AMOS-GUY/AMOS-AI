@@ -45,11 +45,17 @@ providers: {}
 # Every provider MUST state privacy.allowPersonalData (no default):
 #   false → it only ever receives public data
 #   true  → it may also receive personal data; local_only data additionally needs location: local
-# Used from M1; nothing contacts these providers in M0.
+# kind is the provider family: ollama, deepseek or model-studio (one implementation each). The old
+# kind "openai-compatible" is refused with an explanation; deepseek and model-studio are cloud
+# services and must use location: cloud.
+# models: optional. Each entry here REPLACES the shipped default for that model
+# (config/model-defaults.yaml) — the values below are examples of your own assertions, not verified
+# facts. Capabilities only help choose a model; they never grant permission to send data.
+# Nothing contacts these providers yet: no provider implementation exists (M1a phase 1).
 # >>> example providers
 # providers:
 #   deepseek:
-#     kind: openai-compatible
+#     kind: deepseek
 #     baseUrl: https://api.deepseek.com
 #     apiKeyEnv: DEEPSEEK_API_KEY       # the value lives in secrets.env
 #     location: cloud
@@ -62,7 +68,7 @@ providers: {}
 #         toolCalling: native
 #         structuredOutput: json_object
 #   ollama:
-#     kind: openai-compatible
+#     kind: ollama
 #     baseUrl: http://127.0.0.1:11434/v1
 #     location: local
 #     privacy:

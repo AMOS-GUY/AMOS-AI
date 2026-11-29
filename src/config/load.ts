@@ -106,7 +106,7 @@ const REMOVED_SETTINGS: ReadonlyArray<readonly [path: readonly string[], explana
 ];
 
 function findRemovedSettings(raw: unknown): string[] {
-  return REMOVED_SETTINGS.filter(([keys]) => {
+  const fixed = REMOVED_SETTINGS.filter(([keys]) => {
     let node: unknown = raw;
     for (const key of keys) {
       if (node === null || typeof node !== "object" || !(key in node)) return false;
@@ -114,6 +114,23 @@ function findRemovedSettings(raw: unknown): string[] {
     }
     return true;
   }).map(([, explanation]) => explanation);
+  return [...fixed, ...findLegacyProviderKinds(raw)];
+}
+
+/**
+ * M1a (C2, ADR-027) replaced the single `kind: openai-compatible` with one kind per provider
+ * family. Old configs are refused with an explanation — never reinterpreted or rewritten, because
+ * guessing the family could route data to the wrong implementation.
+ */
+function findLegacyProviderKinds(raw: unknown): string[] {
+  const providers = (raw as { providers?: unknown } | null)?.providers;
+  if (providers === null || typeof providers !== "object") return [];
+  return Object.entries(providers)
+    .filter(([, p]) => (p as { kind?: unknown } | null)?.kind === "openai-compatible")
+    .map(
+      ([id]) =>
+        `providers.${id}.kind: "openai-compatible" was replaced in M1a by one kind per provider family — use "ollama", "deepseek" or "model-studio". AMOS does not guess which one you mean and has not changed your file.`,
+    );
 }
 
 export function formatIssues(issues: readonly z.core.$ZodIssue[]): string {

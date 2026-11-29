@@ -1,7 +1,7 @@
 # M1a implementation plan (blueprint, 2026-11-29)
 
-**Status: plan only. M1a implementation has not started.** You need to authorise implementation
-before any phase begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
+**Status (2026-11-30): phase 1 implemented; phases 2–10 not started.** Each phase needs your
+authorisation before it begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
 ADR-022–035), and the gate is [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
 This plan is based on the repository as it is at `6c1999d`. Paths marked _(new)_ do not exist
@@ -26,17 +26,35 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 
 ## Phase 1 — Provider interface, capability types, model defaults
 
-|                   |                                                                                                                                                                                                                                                                                                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Goal**          | One shared provider interface; explicit capabilities; a shipped model defaults file                                                                                                                                                                                                                |
-| **Scope**         | Interface types (complete response, optional stream, usage with `reported` / `estimated` origin, capabilities, health); a model defaults data file validated by the existing `modelCapabilitiesSchema`; config schema change from `kind: "openai-compatible"` to one kind per provider family (C2) |
-| **Depends on**    | —                                                                                                                                                                                                                                                                                                  |
-| **Modules**       | `src/core/provider.ts` (existing: capability schema, `ProviderErrorKind`, `meetsRequirements`); `src/providers/` _(new)_; `src/config/schema.ts` (provider `kind`); the model defaults file _(new; location open)_                                                                                 |
-| **Tests**         | Interface conformance helpers; defaults file validates and contains no prices; config rejects unknown kinds; `meetsRequirements` filtering against the defaults                                                                                                                                    |
-| **Security gate** | Capabilities default to the conservative values; a provider cannot declare itself `location: local` unless its base URL is loopback (existing rule)                                                                                                                                                |
-| **Acceptance**    | Types compile; schema migration documented in README/config example; boundary test unchanged                                                                                                                                                                                                       |
-| **Out of scope**  | Any network call; any provider implementation                                                                                                                                                                                                                                                      |
-| **Open**          | The defaults file's path and format (YAML to match `config.yaml` is the default assumption); whether existing `openai-compatible` configs get a migration error (recommended, like `connectTimeoutMs`)                                                                                             |
+> **Implemented 2026-11-30** (authorised phase 1 only). Verified with `npm run check` on Windows;
+> the Ubuntu CI result for the commit is recorded in [STATUS.md](STATUS.md). What exists:
+>
+> - `src/core/provider.ts`:
+>   - provider kinds;
+>   - the `ModelProvider` interface (complete, optional stream, health);
+>   - the `ProviderRequest` contract, with labelled messages and a required `maxOutputTokens`;
+>   - `Usage` with `reported` / `estimated` / `unavailable` origin;
+>   - the stream-sequence and health contracts;
+>   - capability defaults now fully conservative (`streaming` defaults to `none`).
+> - `config/model-defaults.yaml` + `src/providers/model-defaults.ts`: three provisional entries,
+>   no prices, resolution (config replaces a default) and filtering.
+> - `src/config/schema.ts`: `kind` is `ollama` | `deepseek` | `model-studio`; cloud-only kinds
+>   must be `location: cloud`. `kind: openai-compatible` is refused with an explanation.
+>
+> **Not implemented:** any provider implementation, network code, streaming transport, or use of
+> the defaults by a router.
+
+|                   |                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Goal**          | One shared provider interface; explicit capabilities; a shipped model defaults file                                                                                                                                                                                                                              |
+| **Scope**         | Interface types (complete response, optional stream, usage with `reported` / `estimated` origin, capabilities, health); a model defaults data file validated by the existing `modelCapabilitiesSchema`; config schema change from `kind: "openai-compatible"` to one kind per provider family (C2)               |
+| **Depends on**    | —                                                                                                                                                                                                                                                                                                                |
+| **Modules**       | `src/core/provider.ts` (existing: capability schema, `ProviderErrorKind`, `meetsRequirements`); `src/providers/` _(new)_; `src/config/schema.ts` (provider `kind`); the model defaults file _(new; location open)_                                                                                               |
+| **Tests**         | Interface conformance helpers; defaults file validates and contains no prices; config rejects unknown kinds; `meetsRequirements` filtering against the defaults                                                                                                                                                  |
+| **Security gate** | Capabilities default to the conservative values; a provider cannot declare itself `location: local` unless its base URL is loopback (existing rule)                                                                                                                                                              |
+| **Acceptance**    | Types compile; schema migration documented in README/config example; boundary test unchanged                                                                                                                                                                                                                     |
+| **Out of scope**  | Any network call; any provider implementation                                                                                                                                                                                                                                                                    |
+| **Open**          | Resolved in phase 1: the defaults file is YAML at `config/model-defaults.yaml` (read from disk; the release tarball must include `config/`); old `openai-compatible` configs get an explanatory error and are never rewritten. Still open: when entries move from `provisional` to `verified` (phase 6 evidence) |
 
 ## Phase 2 — Ollama implementation (local)
 

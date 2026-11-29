@@ -12,8 +12,9 @@ Every architecture and technical decision M1 needs is owner-approved and recorde
 
 The phased blueprint is [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
-**M1a implementation has not started and needs your authorisation.** Nothing in M1 is implemented,
-and no provider integration, benchmark or authenticated request has been done. The remaining open
+**M1a phase 1 (provider foundation) is implemented** (2026-11-30). Phases 2–10 have not started;
+each needs your authorisation. No provider implementation exists, and no provider integration,
+benchmark or authenticated request has been done. The remaining open
 items are implementation-level questions listed per phase in the plan, not architecture decisions.
 
 Recommended, not blocking: run `npm run check` on the ThinkPad at `6c1999d` (expected 275 passed,

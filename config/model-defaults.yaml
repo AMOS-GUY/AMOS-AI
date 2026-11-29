@@ -1,0 +1,58 @@
+# AMOS AI — model defaults (ADR-025). Version-controlled data, edited by hand.
+#
+# What this file is:
+#   Conservative capability descriptions for known models, used to *select* a model for a task.
+#   Your config.yaml (providers.<id>.models.<model>) overrides an entry completely.
+#
+# What it is not:
+#   - Not authorisation. No capability here lets data bypass privacy labels, the egress gate,
+#     cloud opt-in, budgets, input limits or permissions.
+#   - Not pricing. Prices are your configuration, in USD with a date (ADR-029). This file must
+#     never contain prices; a test enforces that.
+#   - Not discovered. Nothing here is fetched from the network.
+#
+# Status:
+#   provisional — the model name comes from repository or provider documentation, and the
+#                 capabilities are deliberately minimal lower bounds, NOT verified by AMOS.
+#   verified    — checked against the real provider (requires verifiedOn: YYYY-MM-DD). None yet;
+#                 phase 6 smoke tests are the first chance to verify.
+#
+# Capability fields follow modelCapabilitiesSchema (src/core/provider.ts). Anything left out is off.
+
+version: 1
+models:
+  - provider: deepseek
+    model: deepseek-chat
+    status: provisional
+    source: Model name from the repository config example; capabilities not verified.
+    capabilities:
+      contextWindow: 8000 # lower bound matching AMOS's own per-request input cap (ADR-029)
+      maxOutputTokens: 1500 # matches the per-request output cap
+      streaming: none
+      toolCalling: none
+      structuredOutput: none
+
+  - provider: model-studio
+    model: qwen-plus
+    status: provisional
+    source: Model name from Alibaba Model Studio documentation; not verified by AMOS.
+    capabilities:
+      contextWindow: 8000
+      maxOutputTokens: 1500
+      streaming: none
+      toolCalling: none
+      structuredOutput: none
+
+  - provider: ollama
+    model: qwen2.5:7b
+    status: provisional
+    source: >-
+      Model tag from the repository config example. Ollama's default context size is small unless
+      the request raises it, so 2048 is assumed until the Ollama implementation (phase 2) verifies
+      how it sets the context size.
+    capabilities:
+      contextWindow: 2048
+      maxOutputTokens: 1500
+      streaming: none
+      toolCalling: none
+      structuredOutput: none
