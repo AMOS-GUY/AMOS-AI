@@ -168,7 +168,7 @@ AMOS-AI/
 │   ├── core/               # ✅ pure types + rules: errors, ids, task states, privacy gate, provider capabilities, permissions
 │   ├── config/             # ✅ schema, defaults, layered loading, env vars, secrets, platform paths
 │   ├── logging/            # ✅ structured JSON logger, redaction, file sink
-│   ├── storage/            # ✅ node:sqlite wrapper (private files, temp_store=MEMORY) + migrations (repositories in M1)
+│   ├── storage/            # ✅ node:sqlite wrapper (private files, hardened connection) + migrations; 🟡 M1a phase 3: conversations/tasks/messages/task_events repositories, recovery, pre-migration snapshots (ADR-037)
 │   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model); SEC-02 ancestor checks (ADR-031)
 │   ├── net/                # ✅ M0.1 the single HTTP transport: enforced timeouts, cleared bodies only
 │   ├── cli/                # ✅ `amos` command: doctor, paths, config show

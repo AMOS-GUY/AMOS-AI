@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AmosError } from "../core/errors.ts";
 import { type Database, transaction } from "./sqlite.ts";
 
@@ -7,7 +8,10 @@ import { type Database, transaction } from "./sqlite.ts";
  * Rules:
  *  - ids are consecutive from 1; a released migration is never edited or renumbered (its name is
  *    recorded and checked, which catches most accidental edits/reorders);
- *  - each migration runs in its own transaction;
+ *  - each migration runs in its own transaction, and a foreign-key violation it leaves behind rolls
+ *    it back;
+ *  - a released migration carries the SHA-256 of its SQL; editing the SQL afterwards is refused
+ *    (`sha256` is optional only so that tests can build throwaway lists);
  *  - a database migrated by a newer AMOS is refused rather than modified — rollback means
  *    restoring the pre-upgrade snapshot, not running old code against a new schema.
  */
@@ -16,6 +20,12 @@ export interface Migration {
   readonly id: number;
   readonly name: string;
   readonly sql: string;
+  /** SHA-256 (hex) of `sql`, frozen when the migration is released. */
+  readonly sha256?: string;
+}
+
+export function migrationHash(sql: string): string {
+  return createHash("sha256").update(sql, "utf8").digest("hex");
 }
 
 export interface MigrationResult {
@@ -30,11 +40,24 @@ export function validateMigrations(migrations: readonly Migration[]): void {
         details: { expected: index + 1, found: m.id },
       });
     }
+    if (m.sha256 !== undefined && m.sha256 !== migrationHash(m.sql)) {
+      throw new AmosError(
+        "MIGRATION_FAILED",
+        `The SQL of migration ${m.id} (${m.name}) was edited.`,
+        {
+          hint: "Released migrations must never be edited. Add a new migration instead.",
+        },
+      );
+    }
   });
 }
 
+/** The schema version, without writing anything (works on a read-only connection). */
 export function currentVersion(db: Database): number {
-  ensureTable(db);
+  const table = db
+    .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get("schema_migrations");
+  if (table === undefined) return 0;
   const row = db.prepare("SELECT MAX(id) AS v FROM schema_migrations").get() as {
     v: number | null;
   };
@@ -76,6 +99,12 @@ export function migrate(db: Database, migrations: readonly Migration[]): Migrati
     try {
       transaction(db, () => {
         db.exec(m.sql);
+        const violations = db.prepare("PRAGMA foreign_key_check").all();
+        if (violations.length > 0) {
+          throw new AmosError("MIGRATION_FAILED", "The migration left foreign-key violations.", {
+            details: { count: violations.length },
+          });
+        }
         insert.run(m.id, m.name, new Date().toISOString());
       });
     } catch (error) {

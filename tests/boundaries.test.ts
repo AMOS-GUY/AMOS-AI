@@ -37,6 +37,17 @@ function importsOf(text: string): string[] {
   return out;
 }
 
+/**
+ * A `prepare(...)` / `exec(...)` call whose SQL is a template with `${…}` or a string concatenated
+ * with `+`. (Migration SQL is passed as a constant variable, which this deliberately allows.)
+ */
+function interpolatesSql(text: string): boolean {
+  return (
+    /\.(prepare|exec)\s*\(\s*`[^`]*\$\{/.test(text) ||
+    /\.(prepare|exec)\s*\(\s*(["'`])(?:(?!\2)[^\\]|\\.)*\2\s*\+/.test(text)
+  );
+}
+
 function offenders(
   predicate: (f: { file: string; text: string }) => boolean,
   allowed: readonly string[],
@@ -87,7 +98,34 @@ describe("single home for each sensitive capability", () => {
     ).toEqual([]);
   });
 
+  it("storage SQL is never built by string interpolation (values go in as ? parameters)", () => {
+    expect(offenders((f) => interpolatesSql(f.text), [])).toEqual([]);
+  });
+
+  it("nothing turns on SQLite extension loading", () => {
+    expect(
+      offenders(
+        (f) => /\benableLoadExtension\s*\(\s*true|\ballowExtension\s*:\s*true/.test(f.text),
+        [],
+      ),
+    ).toEqual([]);
+  });
+
+  it("only src/storage/ runs SQL statements", () => {
+    expect(
+      offenders(
+        (f) => !f.file.startsWith("src/storage/") && /\.(prepare|exec)\s*\(\s*["'`]/.test(f.text),
+        [],
+      ),
+    ).toEqual([]);
+  });
+
   it("the rules would catch a violation (self-test of the scanner)", () => {
+    const interpolated = ["db.prepare(`SELECT * FROM t WHERE id = $", "{id}`)"].join("");
+    expect(interpolatesSql(interpolated)).toBe(true);
+    expect(interpolatesSql('db.exec("DROP TABLE " + name)')).toBe(true);
+    expect(interpolatesSql('db.prepare("SELECT * FROM t WHERE id = ?").get(id)')).toBe(false);
+    expect(interpolatesSql("db.prepare(`SELECT *\n FROM t WHERE id = ?`)")).toBe(false);
     expect(importsOf('import x from "node:https";')).toEqual(["node:https"]);
     expect(importsOf('const m = await import("undici");')).toEqual(["undici"]);
     const callsFetch = (t: string) => /\bfetch\s*\(/.test(stripComments(t));

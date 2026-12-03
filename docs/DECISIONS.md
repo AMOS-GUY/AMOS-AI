@@ -38,7 +38,10 @@ WAL, read-only second connection, transactions, BigInt reads, Unicode (Chinese) 
 _Caveat:_ the Node 24 docs mark `node:sqlite` as Stability 1.2 (release candidate), so its API may
 still change between Node releases. Mitigation: only `src/storage/` imports it, and the compatibility
 tests run on every platform; if it breaks, `better-sqlite3` is the fallback (at the cost of a native
-addon). Not yet verified on Linux.
+addon).
+_Verified on Linux (updated 2026-12-03):_ the same compatibility tests pass in Ubuntu CI on every
+push (most recently run 47116673701 on `ec67cdf`, ubuntu-24.04) and on the ThinkPad (Linux Mint
+22.2, Node v24.22.3: owner-reported `npm run check` at `ec67cdf`, 344 passed, 1 skipped).
 
 ## ADR-004 Static React + Vite UI, not Next.js — deferred (2026-11-26)
 
@@ -705,3 +708,57 @@ another cloud endpoint, which would need its own decision.
   context size and truncates longer prompts itself. AMOS's input gate (phase 7, ADR-034/035) must
   keep requests within the model's configured `contextWindow`, which the shipped default keeps at a
   conservative 2,048.
+
+## ADR-037 Storage foundation: schema, durability and recovery (M1a phase 3) — adopted (2026-12-03)
+
+Owner decisions D1–D11 from the Phase 3 storage review, approved on 2026-12-03, and the
+implementation rules that follow from them. Implemented in `src/storage/` and described for
+day-to-day use in [STORAGE.md](STORAGE.md).
+
+| #   | Decision                                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Phase 3 stores conversations, tasks, messages and task events only. Usage and budget tables come in phase 4, approvals in M2.                                                     |
+| D2  | `secure_delete = ON` for the whole database. (SQLite cannot scope it to some tables.) A future delete feature must checkpoint the WAL.                                            |
+| D3  | Content containing a known secret value is refused, never silently redacted.                                                                                                      |
+| D4  | The `secret` label is never stored with a message.                                                                                                                                |
+| D5  | `synchronous = FULL`, so a committed change survives a power loss (needed for the budget ledger).                                                                                 |
+| D6  | A private snapshot, written with `node:sqlite`'s backup API, before migrating an existing database.                                                                               |
+| D7  | The assistant message is stored once at the end of a stream. Partial text is kept (`complete = 0`) on cancellation or error only if it passes the same checks as complete output. |
+| D8  | No deletion or retention feature in phase 3.                                                                                                                                      |
+| D9  | No database encryption in M1; rely on full-disk encryption.                                                                                                                       |
+| D10 | 256 KiB (UTF-8) per stored message.                                                                                                                                               |
+| D11 | `PRAGMA quick_check` at startup; a failure stops AMOS rather than using or repairing the database.                                                                                |
+
+**Implementation rules:**
+
+- **Transactions** (`transaction()` in `src/storage/sqlite.ts`): `BEGIN IMMEDIATE`, short and
+  synchronous. A callback that returns a promise is refused and rolled back; transactions do not
+  nest; a rollback is attempted only while `db.isTransaction` is true, and if it fails the original
+  error is the one thrown.
+- **Connection hardening** in addition to the existing settings: defensive mode (node:sqlite
+  already refuses schema-corrupting statements by default; AMOS sets it explicitly),
+  `trusted_schema = OFF`, extension loading left off.
+- **Migrations:** each released migration carries the SHA-256 of its SQL, checked at every start;
+  `PRAGMA foreign_key_check` runs inside each migration's transaction; `currentVersion` no longer
+  writes, so it works on read-only connections.
+- **SQL:** every value is a bound `?` parameter; no SQL is built by interpolation or concatenation,
+  and only `src/storage/` runs SQL (both enforced by `tests/boundaries.test.ts`). Rows read back
+  are validated (ids, statuses, labels) before use.
+- **Tasks:** every status change goes through the state machine (`src/core/task.ts`) as a
+  compare-and-set update with its `task_events` row in the same transaction. Input refused under
+  ADR-034 creates a task directly as `failed` / `input_too_large` with no message. At startup,
+  `running` tasks become `interrupted` with reason `restart`.
+- **Labels:** an assistant message gets the most restrictive label of the conversation's stored
+  messages plus any extra input the caller declares, so output is never less restricted than its
+  input. With no labelled input at all, nothing is stored.
+- **Snapshots:** `<data>/snapshots/amos-schema<from>-to<to>-<UTC>.db`, created exclusively
+  (`wx`, `0600`) in a private directory, verified (integrity and version) before migrating. Any
+  failure removes only the file this attempt created and aborts the migration.
+
+**Audit limitation (accepted for M1):** the triggers that make `task_events` append-only and
+`messages` immutable stop ordinary application-level modification. They do not stop someone with
+OS-level access to your account from editing the database file directly. Cryptographic hash
+chaining of the audit trail remains planned for M6 (THREAT_MODEL T14).
+
+**Not implemented:** usage records, budget ledger (phase 4), approvals (M2), system-level audit
+events, deletion and retention, encryption, and any command or daemon that opens the store.

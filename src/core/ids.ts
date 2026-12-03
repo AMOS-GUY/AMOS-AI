@@ -14,6 +14,7 @@ export const ID_PREFIXES = {
   task: "task",
   conversation: "conv",
   approval: "appr",
+  message: "msg",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -21,6 +22,7 @@ export type Id<K extends IdKind> = Branded<string, K>;
 export type TaskId = Id<"task">;
 export type ConversationId = Id<"conversation">;
 export type ApprovalId = Id<"approval">;
+export type MessageId = Id<"message">;
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

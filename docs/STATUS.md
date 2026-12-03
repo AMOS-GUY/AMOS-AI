@@ -1,11 +1,12 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-03 (M1a phase 2 — Ollama provider — complete: real-Ollama run on the laptop passed)_
+_Last updated: 2026-12-03 (M1a phase 3 — storage foundation — implemented; ADR-037)_
 
 ## Current phase
 
-**M1a phases 1 (provider foundation) and 2 (Ollama provider) are complete. Phase 3 has not
-started, and neither have phases 4–10.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+**M1a phases 1 (provider foundation) and 2 (Ollama provider) are complete. Phase 3 (storage
+foundation) is implemented and verified on Windows; its CI and laptop results are in the log
+below. Phases 4–10 have not started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
 Phase 1 added:
 
@@ -41,6 +42,19 @@ with a server-root `baseUrl`. It is verified in two separate ways:
   Details and what stays fake-server-only:
   [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md#phase-2--ollama-implementation-local).
 
+Phase 3 added the storage foundation in `src/storage/` under owner decisions D1–D11 (ADR-037;
+everyday description in [STORAGE.md](STORAGE.md)):
+
+- tables for conversations, tasks, labelled messages and append-only task events (migration 2);
+- hardened connections (`secure_delete`, `synchronous = FULL`, `trusted_schema = OFF`), safer
+  transactions, a startup integrity check, and a verified private snapshot before migrations;
+- typed repositories that refuse known secrets, the `secret` label and messages over 256 KiB, and
+  restart recovery (`running` → `interrupted`).
+
+Nothing opens the store yet: the daemon arrives in phase 8. Usage and budget tables are phase 4.
+The append-only triggers stop application code, not someone editing the file with your account's
+access; hash chaining stays in M6.
+
 **Known Ollama limitation:** AMOS does not set `num_ctx`, so the context window is not enforced by
 the provider. The provisional `contextWindow` of 2,048 for `qwen2.5:7b` is unverified. No cloud
 provider request and no authenticated request has been made.
@@ -62,20 +76,20 @@ Every M1 decision is owner-approved and recorded:
 run 46262421097 (`6c1999d`), with the 8 POSIX filesystem tests running there; per-test output needs
 a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.**
 
-| Milestone              | State                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5) |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                              |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                            |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                            |
-| M1 Core agent (CLI)    | **In progress** — phases 1 and 2 done (Ollama: fake-server + real laptop run, 2026-12-03); phases 3–10 not started           |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                              |
-| M2 Tool execution      | Not started                                                                                                                  |
-| M2.5 Laptop checkpoint | Not started                                                                                                                  |
-| M3 Skills & MCP        | Not started                                                                                                                  |
-| M4 Knowledge           | Not started                                                                                                                  |
-| M5 Remote              | Not started                                                                                                                  |
-| M6 Reliability         | Not started                                                                                                                  |
+| Milestone              | State                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                      |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                   |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                 |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                 |
+| M1 Core agent (CLI)    | **In progress** — phases 1 and 2 done (Ollama: fake-server + real laptop run, 2026-12-03); phase 3 (storage) implemented; phases 4–10 not started |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                   |
+| M2 Tool execution      | Not started                                                                                                                                       |
+| M2.5 Laptop checkpoint | Not started                                                                                                                                       |
+| M3 Skills & MCP        | Not started                                                                                                                                       |
+| M4 Knowledge           | Not started                                                                                                                                       |
+| M5 Remote              | Not started                                                                                                                                       |
+| M6 Reliability         | Not started                                                                                                                                       |
 
 ## What exists
 
@@ -95,30 +109,33 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 
 ## Verified results log
 
-| Date       | Where                                                           | What                                                                                 | Result                                                                                   |
-| ---------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| 2026-11-20 | Windows 11, Node 24.18.0                                        | M0 `npm run check`                                                                   | pass — 136 passed, 3 skipped                                                             |
-| 2026-11-20 | Windows, fresh clone                                            | `npm ci && npm run check`; `npm ci --omit=dev` + built `doctor`                      | pass                                                                                     |
-| 2026-11-20 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run #1 on `807d564`                                                               | all steps passed (step results via public API; log needs sign-in)                        |
-| 2026-11-20 | Windows (dev PC, VPN present)                                   | `npm run probe`                                                                      | script works; **not** representative of the laptop                                       |
-| 2026-11-20 | Windows, Node 24.18.0                                           | M0.1 baseline `npm run check` (before changes)                                       | pass — 136 passed, 3 skipped                                                             |
-| 2026-11-20 | Windows, clean worktree of `9fe3cea`                            | `npm ci && npm run check` (first M0.1 commit on its own)                             | pass — 208 passed, 12 skipped                                                            |
-| 2026-11-20 | Windows, Node 24.18.0                                           | M0.1 final `npm run check`                                                           | pass — **230 passed, 15 skipped** (17 files)                                             |
-| 2026-11-20 | Windows                                                         | 14 deliberate mutations of M0.1 security rules                                       | each caught by ≥ 1 failing test                                                          |
-| 2026-11-20 | Windows                                                         | HTTP transport tests repeated 6×                                                     | 19/19 each time (no flakiness observed)                                                  |
-| 2026-11-21 | GitHub Actions ubuntu-24.04 + windows-latest, actions v7        | CI run 44750582701 on `c7990ad`: `npm ci`, `npm run check`, `doctor`                 | all steps passed on both OSes; no annotations (Node 20 warning gone)                     |
-| 2026-11-21 | **Laptop**, Linux Mint 22.2, Node 24.22.3 (owner-reported)      | `npm run check`, doctor, security and sandbox smoke tests, probe (M0.1 code)         | pass — **244 passed, 1 skipped**; details in LINUX_VALIDATION                            |
-| 2026-11-21 | Windows, Node 24.18.0                                           | M0.5 `npm run check` after fixes                                                     | pass — **247 passed, 15 skipped** (21 files)                                             |
-| 2026-11-21 | Windows, clean worktree of `f3bc307`                            | `npm ci` (with `ignore-scripts`) + `npm run check`                                   | pass — 247 passed, 15 skipped                                                            |
-| 2026-11-21 | Windows                                                         | 3 mutations of the M0.5 fixes; env-proxy tests run 3×                                | all caught; 4/4 each time                                                                |
-| 2026-11-21 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 44813260562 on `fbe88cf` (M0.5)                                               | all steps passed; no annotations                                                         |
-| 2026-11-26 | **Laptop** (owner-reported)                                     | validation of the M0.5 commits                                                       | reported as validated; no counts provided, none recorded                                 |
-| 2026-11-29 | Windows, Node 24.18.0                                           | SEC-02: `npm run check`; 4 rule mutations                                            | pass — 253 passed, 23 skipped (22 files); all 4 mutations caught                         |
-| 2026-11-29 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 46262421097 on `6c1999d` (SEC-02 + C1–C3 docs)                                | all steps passed; the 8 SEC-02 POSIX tests ran on Ubuntu (inferred from the step result) |
-| 2026-11-30 | Windows, Node 24.18.0                                           | M1a phase 1: `npm run check`; 6 rule mutations                                       | pass — 285 passed, 23 skipped (25 files); all 6 mutations caught                         |
-| 2026-11-30 | Windows, Node 24.18.0                                           | M1a phase 2: `npm run check`; Ollama fake-server suite ×6; 11 mutations              | pass — 322 passed, 23 skipped (26 files); all 11 mutations caught                        |
-| 2026-11-30 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 46293159681 on `eac98a3` (M1a phase 2)                                        | all steps passed                                                                         |
-| 2026-12-03 | **Laptop** (owner-run): Mint 22.2, Node v24.22.3, Ollama 0.23.1 | Real-Ollama smoke test of `eac98a3`, `qwen2.5:7b`, temporary harness (not in `main`) | pass — 7 checks, 0 failures                                                              |
+| Date       | Where                                                           | What                                                                                                 | Result                                                                                                                        |
+| ---------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-20 | Windows 11, Node 24.18.0                                        | M0 `npm run check`                                                                                   | pass — 136 passed, 3 skipped                                                                                                  |
+| 2026-11-20 | Windows, fresh clone                                            | `npm ci && npm run check`; `npm ci --omit=dev` + built `doctor`                                      | pass                                                                                                                          |
+| 2026-11-20 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run #1 on `807d564`                                                                               | all steps passed (step results via public API; log needs sign-in)                                                             |
+| 2026-11-20 | Windows (dev PC, VPN present)                                   | `npm run probe`                                                                                      | script works; **not** representative of the laptop                                                                            |
+| 2026-11-20 | Windows, Node 24.18.0                                           | M0.1 baseline `npm run check` (before changes)                                                       | pass — 136 passed, 3 skipped                                                                                                  |
+| 2026-11-20 | Windows, clean worktree of `9fe3cea`                            | `npm ci && npm run check` (first M0.1 commit on its own)                                             | pass — 208 passed, 12 skipped                                                                                                 |
+| 2026-11-20 | Windows, Node 24.18.0                                           | M0.1 final `npm run check`                                                                           | pass — **230 passed, 15 skipped** (17 files)                                                                                  |
+| 2026-11-20 | Windows                                                         | 14 deliberate mutations of M0.1 security rules                                                       | each caught by ≥ 1 failing test                                                                                               |
+| 2026-11-20 | Windows                                                         | HTTP transport tests repeated 6×                                                                     | 19/19 each time (no flakiness observed)                                                                                       |
+| 2026-11-21 | GitHub Actions ubuntu-24.04 + windows-latest, actions v7        | CI run 44750582701 on `c7990ad`: `npm ci`, `npm run check`, `doctor`                                 | all steps passed on both OSes; no annotations (Node 20 warning gone)                                                          |
+| 2026-11-21 | **Laptop**, Linux Mint 22.2, Node 24.22.3 (owner-reported)      | `npm run check`, doctor, security and sandbox smoke tests, probe (M0.1 code)                         | pass — **244 passed, 1 skipped**; details in LINUX_VALIDATION                                                                 |
+| 2026-11-21 | Windows, Node 24.18.0                                           | M0.5 `npm run check` after fixes                                                                     | pass — **247 passed, 15 skipped** (21 files)                                                                                  |
+| 2026-11-21 | Windows, clean worktree of `f3bc307`                            | `npm ci` (with `ignore-scripts`) + `npm run check`                                                   | pass — 247 passed, 15 skipped                                                                                                 |
+| 2026-11-21 | Windows                                                         | 3 mutations of the M0.5 fixes; env-proxy tests run 3×                                                | all caught; 4/4 each time                                                                                                     |
+| 2026-11-21 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 44813260562 on `fbe88cf` (M0.5)                                                               | all steps passed; no annotations                                                                                              |
+| 2026-11-26 | **Laptop** (owner-reported)                                     | validation of the M0.5 commits                                                                       | reported as validated; no counts provided, none recorded                                                                      |
+| 2026-11-29 | Windows, Node 24.18.0                                           | SEC-02: `npm run check`; 4 rule mutations                                                            | pass — 253 passed, 23 skipped (22 files); all 4 mutations caught                                                              |
+| 2026-11-29 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 46262421097 on `6c1999d` (SEC-02 + C1–C3 docs)                                                | all steps passed; the 8 SEC-02 POSIX tests ran on Ubuntu (inferred from the step result)                                      |
+| 2026-11-30 | Windows, Node 24.18.0                                           | M1a phase 1: `npm run check`; 6 rule mutations                                                       | pass — 285 passed, 23 skipped (25 files); all 6 mutations caught                                                              |
+| 2026-11-30 | Windows, Node 24.18.0                                           | M1a phase 2: `npm run check`; Ollama fake-server suite ×6; 11 mutations                              | pass — 322 passed, 23 skipped (26 files); all 11 mutations caught                                                             |
+| 2026-11-30 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 46293159681 on `eac98a3` (M1a phase 2)                                                        | all steps passed                                                                                                              |
+| 2026-12-03 | **Laptop** (owner-run): Mint 22.2, Node v24.22.3, Ollama 0.23.1 | Real-Ollama smoke test of `eac98a3`, `qwen2.5:7b`, temporary harness (not in `main`)                 | pass — 7 checks, 0 failures                                                                                                   |
+| 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47116673701 on `ec67cdf` (phase 2 docs closure, after reverting the accidental harness merge) | all steps passed on both                                                                                                      |
+| 2026-12-03 | **Laptop** (owner-reported): Mint 22.2, Node v24.22.3           | `npm run check` at `ec67cdf`                                                                         | pass — 344 passed, 1 skipped; typecheck, lint, secret scan and build passed                                                   |
+| 2026-12-03 | Windows, Node 24.18.0                                           | M1a phase 3: `npm run check`; 14 storage mutations                                                   | pass — 394 passed, 24 skipped (30 files); 13 mutations caught, 1 equivalent (defensive mode is already node:sqlite's default) |
 
 ## Environment findings (dev machine, 2026-11-20)
 

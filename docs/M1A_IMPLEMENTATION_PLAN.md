@@ -1,7 +1,8 @@
 # M1a implementation plan (blueprint, 2026-11-29)
 
 **Status (2026-12-03): phases 1 and 2 complete. Phase 2 was fake-server verified and then verified
-against a real Ollama on the Linux laptop. Phases 3–10 not started.** Each phase needs your
+against a real Ollama on the Linux laptop. Phase 3 (storage) implemented and verified on Windows;
+its CI run and laptop run are recorded in [STATUS.md](STATUS.md). Phases 4–10 not started.** Each phase needs your
 authorisation before it begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
 ADR-022–035), and the gate is [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
@@ -134,6 +135,31 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 | **Open**          | Resolved: native API (ADR-036); usage counts and `num_predict` confirmed on Ollama 0.23.1 / `qwen2.5:7b` (2026-12-03). Still open: whether to set `num_ctx` explicitly; the real context window; one-token-per-chunk beyond the 10-token run |
 
 ## Phase 3 — Storage foundation
+
+> **Implemented 2026-12-03** under the owner decisions D1–D11 (ADR-037). Details for everyday use:
+> [STORAGE.md](STORAGE.md). What exists, in `src/storage/`:
+>
+> - **3a primitives** (`sqlite.ts`, `migrate.ts`): synchronous-only, non-nesting `transaction()`
+>   that keeps the original error if a rollback fails; `secure_delete = ON`, `synchronous = FULL`,
+>   `trusted_schema = OFF`, defensive mode; `quick_check`; read-only `currentVersion`; SHA-256
+>   check of released migration SQL; `foreign_key_check` inside each migration.
+> - **3b schema** (`migrations.ts`, migration 2): `conversations`, `tasks`, `messages`,
+>   `task_events`, with id/timestamp/label/size/role checks, one user message per task, immutable
+>   messages and append-only events.
+> - **3c repositories** (`context.ts`, `conversations.ts`, `tasks.ts`, `messages.ts`): bound
+>   parameters only, rows validated on read, known secrets refused, output labelled at least as
+>   restrictively as its input, atomic complete/stop with safe partial output.
+> - **3d recovery** (`recovery.ts`): `running` → `interrupted` at startup, plus the recovery
+>   assessment.
+> - **3e snapshots** (`store.ts`): `openStore` = open → `quick_check` → private, verified,
+>   never-overwritten snapshot → migrate; any snapshot failure aborts the migration.
+> - **3f** boundary tests: no interpolated SQL, no extension loading, SQL only in `src/storage/`.
+>
+> **Not implemented (by decision):** usage and budget tables (phase 4), approvals (M2), deletion
+> and retention, encryption, and any CLI or daemon wiring: nothing opens the store yet.
+>
+> **Open:** none from the plan row below; `secure_delete` scope and stream batching are closed by
+> D2 and D7.
 
 |                   |                                                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -16,6 +16,8 @@ export interface AmosPaths {
   readonly configFile: string;
   readonly secretsFile: string;
   readonly databaseFile: string;
+  /** Private directory for pre-migration database snapshots (M1a phase 3, ADR-037). */
+  readonly snapshotDir: string;
 }
 
 export interface PathInputs {
@@ -81,6 +83,7 @@ export function resolvePaths({ platform, env, homeDir }: PathInputs): AmosPaths 
     configFile: p.join(configDir, "config.yaml"),
     secretsFile: p.join(configDir, "secrets.env"),
     databaseFile: p.join(dataDir, "amos.db"),
+    snapshotDir: p.join(dataDir, "snapshots"),
   };
 }
 

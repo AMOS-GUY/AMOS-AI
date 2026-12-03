@@ -70,7 +70,7 @@ Implementation-level items recorded in the decisions and the plan (not blockers)
 - Ollama API choice;
 - reasoning-token billing per model;
 - defaults-file location;
-- `secure_delete` scope.
+- `secure_delete` scope — closed 2026-12-03: on for the whole database (ADR-037, D2).
 
 Configuration needed before _testing_ (not before coding):
 
@@ -83,7 +83,7 @@ Configuration needed before _testing_ (not before coding):
 
 | Component                               | Must exist first                                                                                                                                                                                                        |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First persisted user data               | S1 (met in CI); labels stored with every message (ADR-028); a `secure_delete` decision for content tables; refused input is never stored (ADR-034)                                                                      |
+| First persisted user data               | S1 (met in CI); labels stored with every message (ADR-028); a `secure_delete` decision (made: whole database, ADR-037); refused input is never stored (ADR-034)                                                         |
 | Provider implementations                | Follow the SEC-07 rules: bodies only from declared `contents`, no data in URLs, API key only in `Authorization` via `SecretStore.require`. Establish each provider's real behaviour first (ADR-027 "not verified" list) |
 | Budget enforcement                      | ADR-033 (UTC periods) and ADR-035 (20% margin); prices configured; cloud opt-in defaulting to off; atomic reservation in SQLite                                                                                         |
 | Cloud fallback                          | Off by default; never local → cloud without explicit configuration                                                                                                                                                      |

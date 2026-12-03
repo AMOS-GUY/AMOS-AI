@@ -13,6 +13,7 @@ describe("resolvePaths", () => {
       configFile: "/home/user/.config/amos/config.yaml",
       secretsFile: "/home/user/.config/amos/secrets.env",
       databaseFile: "/home/user/.local/share/amos/amos.db",
+      snapshotDir: "/home/user/.local/share/amos/snapshots",
     });
   });
 
