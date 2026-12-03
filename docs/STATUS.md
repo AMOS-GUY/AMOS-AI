@@ -72,9 +72,11 @@ Every M1 decision is owner-approved and recorded:
   - **T-3** refuse oversized input, never trim (ADR-034);
   - **T-4** 20% estimation margin (ADR-035).
 
-**None of the M1 design is implemented.** SEC-02 is remediated (ADR-031). It passed in Ubuntu CI
+**M1a phases 4–10 are not implemented.** SEC-02 is remediated (ADR-031). It passed in Ubuntu CI
 run 46262421097 (`6c1999d`), with the 8 POSIX filesystem tests running there; per-test output needs
-a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.**
+a GitHub sign-in. No ThinkPad run was reported at `6c1999d` itself; the later owner runs of the full
+suite, which include those tests, passed at `ec67cdf` (344 passed, 1 skipped) and `5e11cab` (417
+passed, 1 skipped).
 
 | Milestone              | State                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -138,6 +140,7 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 | 2026-12-03 | Windows, Node 24.18.0                                           | M1a phase 3: `npm run check`; 14 storage mutations                                                   | pass — 394 passed, 24 skipped (30 files); 13 mutations caught, 1 equivalent (defensive mode is already node:sqlite's default) |
 | 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47134344846 on `5e11cab` (M1a phase 3)                                                        | all steps passed on both — Ubuntu 417 passed, 1 skipped; Windows 394 passed, 24 skipped                                       |
 | 2026-12-04 | **Laptop** (owner-run): Mint 22.2, Node v24.22.3                | `npm run check` at `5e11cab` (M1a phase 3)                                                           | pass — 417 passed, 1 skipped (30 files); typecheck, lint (94 files), secret scan (100 files, no findings) and build passed    |
+| 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47164567471 on `9b8be20` (phase 3 docs closure)                                               | all steps passed on both — Ubuntu 417 passed, 1 skipped; Windows 394 passed, 24 skipped                                       |
 
 ## Environment findings (dev machine, 2026-11-20)
 
@@ -152,14 +155,17 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 
 ## Target laptop
 
-Profile and results (owner-reported): [LINUX_VALIDATION.md](LINUX_VALIDATION.md). After pushing,
-re-run `npm run check` there at `6c1999d` and expect 275 passed, 1 skipped. Not yet reported.
+Profile and results (owner-reported): [LINUX_VALIDATION.md](LINUX_VALIDATION.md). The requested
+run at `6c1999d` (expected 275 passed, 1 skipped) was never reported on its own; it is superseded by
+later runs of the full suite. Latest: `npm run check` at `5e11cab` on 2026-12-04 (Mint 22.2, Node
+v24.22.3), 417 passed, 1 skipped — the same count as Ubuntu CI. See the verified results log.
 
 ## Open decisions for the owner
 
-No architecture decisions are open. Next: your authorisation to start M1a, phase 1. The
-implementation-level questions and the configuration needed before testing are listed in
-[M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) and [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
+No architecture decisions are open. Next: your review of the phase 4 (budget and usage) plan and
+your authorisation to start it. The implementation-level questions and the configuration needed
+before testing are listed in [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) and
+[M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
 ## Known limitations
 
