@@ -12,9 +12,10 @@ Every architecture and technical decision M1 needs is owner-approved and recorde
 
 The phased blueprint is [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
-**M1a phase 1 is implemented; phase 2 (Ollama provider) is implemented and fake-server verified**
-(2026-11-30). Its real-Ollama acceptance run is pending. Phases 3–10 have not started; each needs
-your authorisation. No real provider has been tested, and no authenticated request has been made. The remaining open
+**M1a phases 1 and 2 (Ollama provider) are complete.** Phase 2 was fake-server verified and then
+passed a real-Ollama run on the laptop (2026-12-03, Ollama 0.23.1, `qwen2.5:7b`, 7/7 checks).
+Phases 3–10 have not started; each needs your authorisation. No cloud provider has been tested,
+and no authenticated request has been made. The remaining open
 items are implementation-level questions listed per phase in the plan, not architecture decisions.
 
 Recommended, not blocking: run `npm run check` on the ThinkPad at `6c1999d` (expected 275 passed,

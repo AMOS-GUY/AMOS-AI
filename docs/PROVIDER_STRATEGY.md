@@ -141,7 +141,9 @@ UTC timestamp.
 **Implementations:**
 
 - **Ollama:** `src/providers/ollama.ts`, M1a phase 2 (ADR-036). Native API, local-only, no
-  retries or fallback. Verified against a fake server only, not a real Ollama.
+  retries or fallback. Verified against a fake server, and against a real Ollama 0.23.1 with
+  `qwen2.5:7b` on the laptop (2026-12-03, 7/7 checks). The context window (`num_ctx`) is not
+  enforced, and the provisional value is unverified.
 - **DeepSeek, Model Studio:** not implemented (phase 5).
 
 ## Offline mode

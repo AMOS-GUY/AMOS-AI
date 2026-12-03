@@ -172,7 +172,7 @@ AMOS-AI/
 │   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model); SEC-02 ancestor checks (ADR-031)
 │   ├── net/                # ✅ M0.1 the single HTTP transport: enforced timeouts, cleared bodies only
 │   ├── cli/                # ✅ `amos` command: doctor, paths, config show
-│   ├── providers/          # 🟡 model defaults + selection (phase 1); Ollama provider (phase 2, fake-server verified); DeepSeek/Model Studio, router later
+│   ├── providers/          # 🟡 model defaults + selection (phase 1); Ollama provider (phase 2, fake-server + real-Ollama verified); DeepSeek/Model Studio, router later
 │   ├── agent/              #    M1 agent loop, task runner
 │   ├── api/                #    M1 HTTP routes, SSE, auth
 │   ├── policy/             #    M2 permission engine, path guard, command classifier, approvals

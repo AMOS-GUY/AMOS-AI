@@ -63,19 +63,19 @@ Report: [M0.5_FINAL_AUDIT.md](M0.5_FINAL_AUDIT.md) · gate: [M1_LAUNCH_GATE.md](
 
 ## Milestone status overview (2026-11-26)
 
-| Milestone                 | Status                                                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0 Foundation             | **Completed and verified** — Windows, Ubuntu CI, laptop (reported)                                                                                                            |
-| M0.1 Hardening            | **Completed and verified** — Windows, Ubuntu CI, laptop (reported: 244/1)                                                                                                     |
-| M0.5 Audit                | **Completed and verified** — Windows, Ubuntu CI; laptop (owner-reported)                                                                                                      |
-| M1 Core agent (CLI-first) | **In progress** — phase 1 done; phase 2 (Ollama) implemented and fake-server verified, real-Ollama run pending; phases 3–10 need your authorisation (M1A_IMPLEMENTATION_PLAN) |
-| GUI / web dashboard       | **Deferred, unscheduled** (ADR-022); needs browser auth and ADR-004 when scheduled                                                                                            |
-| M2 Tool execution         | Planned. Needs sandbox and path-guard design notes first                                                                                                                      |
-| M2.5 Laptop checkpoint    | Planned                                                                                                                                                                       |
-| M3 Skills & MCP / REA     | Planned                                                                                                                                                                       |
-| M4 Knowledge              | Planned (decide `secure_delete` and labels on stored content during M1)                                                                                                       |
-| M5 Remote                 | Planned. Needs a remote-access ADR first                                                                                                                                      |
-| M6 Reliability            | Planned                                                                                                                                                                       |
+| Milestone                 | Status                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0 Foundation             | **Completed and verified** — Windows, Ubuntu CI, laptop (reported)                                                                                       |
+| M0.1 Hardening            | **Completed and verified** — Windows, Ubuntu CI, laptop (reported: 244/1)                                                                                |
+| M0.5 Audit                | **Completed and verified** — Windows, Ubuntu CI; laptop (owner-reported)                                                                                 |
+| M1 Core agent (CLI-first) | **In progress** — phases 1 and 2 done (Ollama: fake-server + real laptop run, 2026-12-03); phases 3–10 need your authorisation (M1A_IMPLEMENTATION_PLAN) |
+| GUI / web dashboard       | **Deferred, unscheduled** (ADR-022); needs browser auth and ADR-004 when scheduled                                                                       |
+| M2 Tool execution         | Planned. Needs sandbox and path-guard design notes first                                                                                                 |
+| M2.5 Laptop checkpoint    | Planned                                                                                                                                                  |
+| M3 Skills & MCP / REA     | Planned                                                                                                                                                  |
+| M4 Knowledge              | Planned (decide `secure_delete` and labels on stored content during M1)                                                                                  |
+| M5 Remote                 | Planned. Needs a remote-access ADR first                                                                                                                 |
+| M6 Reliability            | Planned                                                                                                                                                  |
 
 ## M1 — Core agent
 

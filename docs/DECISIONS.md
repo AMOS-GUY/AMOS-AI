@@ -667,8 +667,10 @@ OpenAI-compatible), and it tightens a phase 1 rule.
 - `GET /api/version` for health.
 
 The native API reports token counts (`prompt_eval_count`, `eval_count`) and takes the output limit
-as `options.num_predict`. These details come from Ollama's public documentation and are **verified
-only against a fake server**; no real Ollama has been tested.
+as `options.num_predict`. These details come from Ollama's public documentation. They were first
+verified only against a fake server. _Update 2026-12-03:_ a real run on the laptop then confirmed
+them for a 10-token limit, in complete and streaming mode (Ollama 0.23.1, `qwen2.5:7b`; see
+STATUS.md). The context-window note below still stands.
 
 **Local-only in M1.** An `ollama` provider must be `location: local` on a loopback URL. A remote
 Ollama, even over https and declared `cloud`, is refused. Phase 1 had accepted that, and the test

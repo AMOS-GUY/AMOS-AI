@@ -85,7 +85,8 @@ for one run; `AMOS_CONFIG_DIR`, `AMOS_DATA_DIR`, `AMOS_STATE_DIR` relocate the d
 - Model capabilities come from [config/model-defaults.yaml](config/model-defaults.yaml).
   Capabilities only help choose a model; they never grant permission to send data.
 - **Ollama (local)** is implemented in code (M1a phase 2), but no command uses it yet: `amos chat`
-  arrives in a later phase. It has been tested against a fake server only, not a real Ollama. To
+  arrives in a later phase. It is tested against a fake server and passed a one-off real-Ollama
+  run on the laptop (Ollama 0.23.1, `qwen2.5:7b`, 2026-12-03; see docs/STATUS.md). To
   prepare a config:
 
   ```yaml
