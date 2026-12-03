@@ -3,7 +3,8 @@
 How AMOS stores conversations and tasks, what the database guarantees, and how to recover from a
 bad upgrade. Decisions: [DECISIONS.md](DECISIONS.md) ADR-003, ADR-019, ADR-031 and **ADR-037**.
 
-**Status (2026-12-03): implemented and tested; not yet used by any command.** The daemon
+**Status (2026-12-04): implemented and verified on Windows, in CI and on the ThinkPad (`5e11cab`); not
+yet used by any command.** The daemon
 (`amosd`, phase 8) will open the store at startup. Until then nothing creates `amos.db` on your
 machine.
 

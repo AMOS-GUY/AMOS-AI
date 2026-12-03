@@ -1,12 +1,12 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-03 (M1a phase 3 — storage foundation — implemented; ADR-037)_
+_Last updated: 2026-12-04 (M1a phase 3 — storage foundation — complete: Windows, CI and ThinkPad verified; ADR-037)_
 
 ## Current phase
 
-**M1a phases 1 (provider foundation) and 2 (Ollama provider) are complete. Phase 3 (storage
-foundation) is implemented and verified on Windows; its CI and laptop results are in the log
-below. Phases 4–10 have not started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+**M1a phases 1 (provider foundation), 2 (Ollama provider) and 3 (storage foundation) are complete.
+Phase 3 (`5e11cab`) passed on Windows, in CI run 47134344846 (Ubuntu and Windows) and on the
+ThinkPad (owner-run, 417 passed, 1 skipped). Phases 4–10 have not started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
 Phase 1 added:
 
@@ -76,36 +76,36 @@ Every M1 decision is owner-approved and recorded:
 run 46262421097 (`6c1999d`), with the 8 POSIX filesystem tests running there; per-test output needs
 a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.**
 
-| Milestone              | State                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                      |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                   |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                 |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                 |
-| M1 Core agent (CLI)    | **In progress** — phases 1 and 2 done (Ollama: fake-server + real laptop run, 2026-12-03); phase 3 (storage) implemented; phases 4–10 not started |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                   |
-| M2 Tool execution      | Not started                                                                                                                                       |
-| M2.5 Laptop checkpoint | Not started                                                                                                                                       |
-| M3 Skills & MCP        | Not started                                                                                                                                       |
-| M4 Knowledge           | Not started                                                                                                                                       |
-| M5 Remote              | Not started                                                                                                                                       |
-| M6 Reliability         | Not started                                                                                                                                       |
+| Milestone              | State                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                             |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                           |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                           |
+| M1 Core agent (CLI)    | **In progress** — phases 1–3 done (Ollama real laptop run 2026-12-03; storage verified on the ThinkPad 2026-12-04); phases 4–10 not started |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                             |
+| M2 Tool execution      | Not started                                                                                                                                 |
+| M2.5 Laptop checkpoint | Not started                                                                                                                                 |
+| M3 Skills & MCP        | Not started                                                                                                                                 |
+| M4 Knowledge           | Not started                                                                                                                                 |
+| M5 Remote              | Not started                                                                                                                                 |
+| M6 Reliability         | Not started                                                                                                                                 |
 
 ## What exists
 
-| Area        | Implemented                                                                                                                                                                   | Tested                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Tooling     | TypeScript 7.0.2 strict, Biome 2.6.8, Vitest 5.1.1 (forks pool), exact-pinned deps, `npm run check`                                                                           | ✓ Windows                                                                                                        |
-| Git hygiene | `.gitignore` (incl. SQLite companions, probe reports), `.gitattributes` (LF), repo-local noreply author email                                                                 | ✓                                                                                                                |
-| Core types  | errors, ids, task state machine + recovery, model capabilities, permission vocabulary                                                                                         | ✓                                                                                                                |
-| Privacy     | labels with `local_only` default, `relabel`, `decideEgress`, **EgressGate** + clearances + secret-value scan                                                                  | ✓ Windows (pure logic, OS-independent)                                                                           |
-| Network     | **HttpClient**: headers/idle/total timeouts, cancellation, offline (loopback only), cleared bodies only, no redirects; refuses Node env-proxy mode and URL credentials (M0.5) | ✓ Windows, loopback server; env-proxy reproduction in a child process                                            |
-| Config      | paths, strict schema (privacy defaults, required provider policy, timeouts), YAML loader, env overrides, secrets.env                                                          | ✓ (POSIX secrets test: Ubuntu CI at `807d564`)                                                                   |
-| Logging     | JSON logger, redaction, content omission, rotating file sink in a private directory                                                                                           | ✓ (POSIX modes: Ubuntu CI*)                                                                                      |
-| Storage     | `node:sqlite` wrapper: private dir/files, symlink refusal, `temp_store=MEMORY`, transactions, migrations                                                                      | ✓ (POSIX modes: Ubuntu CI*)                                                                                      |
-| CLI         | `amos doctor` (incl. directory privacy), `paths`, `config show`, `version`, per-command `--help`                                                                              | ✓ (POSIX doctor checks: Ubuntu CI*)                                                                              |
-| Boundaries  | static test: only `src/net` does networking, only `src/storage` uses SQLite, only doctor spawns processes                                                                     | ✓                                                                                                                |
-| CI          | ubuntu-24.04 + windows-latest, actions v7                                                                                                                                     | ✓ runs 44750582701 (`c7990ad`), 44788221582 (`a8001a3`), 44813260562 (`fbe88cf`), 46262421097 (`6c1999d`) passed |
+| Area        | Implemented                                                                                                                                                                   | Tested                                                                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Tooling     | TypeScript 7.0.2 strict, Biome 2.6.8, Vitest 5.1.1 (forks pool), exact-pinned deps, `npm run check`                                                                           | ✓ Windows                                                                                                                                 |
+| Git hygiene | `.gitignore` (incl. SQLite companions, probe reports), `.gitattributes` (LF), repo-local noreply author email                                                                 | ✓                                                                                                                                         |
+| Core types  | errors, ids, task state machine + recovery, model capabilities, permission vocabulary                                                                                         | ✓                                                                                                                                         |
+| Privacy     | labels with `local_only` default, `relabel`, `decideEgress`, **EgressGate** + clearances + secret-value scan                                                                  | ✓ Windows (pure logic, OS-independent)                                                                                                    |
+| Network     | **HttpClient**: headers/idle/total timeouts, cancellation, offline (loopback only), cleared bodies only, no redirects; refuses Node env-proxy mode and URL credentials (M0.5) | ✓ Windows, loopback server; env-proxy reproduction in a child process                                                                     |
+| Config      | paths, strict schema (privacy defaults, required provider policy, timeouts), YAML loader, env overrides, secrets.env                                                          | ✓ (POSIX secrets test: Ubuntu CI at `807d564`)                                                                                            |
+| Logging     | JSON logger, redaction, content omission, rotating file sink in a private directory                                                                                           | ✓ (POSIX modes: Ubuntu CI*)                                                                                                               |
+| Storage     | `node:sqlite` wrapper: private dir/files, symlink refusal, `temp_store=MEMORY`, transactions, migrations                                                                      | ✓ (POSIX modes: Ubuntu CI*)                                                                                                               |
+| CLI         | `amos doctor` (incl. directory privacy), `paths`, `config show`, `version`, per-command `--help`                                                                              | ✓ (POSIX doctor checks: Ubuntu CI*)                                                                                                       |
+| Boundaries  | static test: only `src/net` does networking, only `src/storage` uses SQLite, only doctor spawns processes                                                                     | ✓                                                                                                                                         |
+| CI          | ubuntu-24.04 + windows-latest, actions v7                                                                                                                                     | ✓ runs 44750582701 (`c7990ad`), 44788221582 (`a8001a3`), 44813260562 (`fbe88cf`), 46262421097 (`6c1999d`), 47134344846 (`5e11cab`) passed |
 
 ## Verified results log
 
@@ -136,6 +136,8 @@ a GitHub sign-in. **A local ThinkPad run of `6c1999d` has not been reported yet.
 | 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47116673701 on `ec67cdf` (phase 2 docs closure, after reverting the accidental harness merge) | all steps passed on both                                                                                                      |
 | 2026-12-03 | **Laptop** (owner-reported): Mint 22.2, Node v24.22.3           | `npm run check` at `ec67cdf`                                                                         | pass — 344 passed, 1 skipped; typecheck, lint, secret scan and build passed                                                   |
 | 2026-12-03 | Windows, Node 24.18.0                                           | M1a phase 3: `npm run check`; 14 storage mutations                                                   | pass — 394 passed, 24 skipped (30 files); 13 mutations caught, 1 equivalent (defensive mode is already node:sqlite's default) |
+| 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47134344846 on `5e11cab` (M1a phase 3)                                                        | all steps passed on both — Ubuntu 417 passed, 1 skipped; Windows 394 passed, 24 skipped                                       |
+| 2026-12-04 | **Laptop** (owner-run): Mint 22.2, Node v24.22.3                | `npm run check` at `5e11cab` (M1a phase 3)                                                           | pass — 417 passed, 1 skipped (30 files); typecheck, lint (94 files), secret scan (100 files, no findings) and build passed    |
 
 ## Environment findings (dev machine, 2026-11-20)
 

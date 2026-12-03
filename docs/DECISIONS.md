@@ -39,9 +39,9 @@ _Caveat:_ the Node 24 docs mark `node:sqlite` as Stability 1.2 (release candidat
 still change between Node releases. Mitigation: only `src/storage/` imports it, and the compatibility
 tests run on every platform; if it breaks, `better-sqlite3` is the fallback (at the cost of a native
 addon).
-_Verified on Linux (updated 2026-12-03):_ the same compatibility tests pass in Ubuntu CI on every
-push (most recently run 47116673701 on `ec67cdf`, ubuntu-24.04) and on the ThinkPad (Linux Mint
-22.2, Node v24.22.3: owner-reported `npm run check` at `ec67cdf`, 344 passed, 1 skipped).
+_Verified on Linux (updated 2026-12-04):_ the same compatibility tests pass in Ubuntu CI on every
+push (most recently run 47134344846 on `5e11cab`, ubuntu-24.04) and on the ThinkPad (Linux Mint
+22.2, Node v24.22.3: owner-run `npm run check` at `5e11cab`, 417 passed, 1 skipped).
 
 ## ADR-004 Static React + Vite UI, not Next.js — deferred (2026-11-26)
 
@@ -762,3 +762,7 @@ chaining of the audit trail remains planned for M6 (THREAT_MODEL T14).
 
 **Not implemented:** usage records, budget ledger (phase 4), approvals (M2), system-level audit
 events, deletion and retention, encryption, and any command or daemon that opens the store.
+
+_Verified (2026-12-04):_ commit `5e11cab` passed CI run 47134344846 (ubuntu-24.04 417 passed,
+1 skipped; windows-latest 394 passed, 24 skipped) and owner-run `npm run check` on the ThinkPad
+(Mint 22.2, Node v24.22.3: 417 passed, 1 skipped).

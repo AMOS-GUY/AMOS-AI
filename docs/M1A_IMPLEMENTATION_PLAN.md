@@ -1,8 +1,8 @@
 # M1a implementation plan (blueprint, 2026-11-29)
 
-**Status (2026-12-03): phases 1 and 2 complete. Phase 2 was fake-server verified and then verified
-against a real Ollama on the Linux laptop. Phase 3 (storage) implemented and verified on Windows;
-its CI run and laptop run are recorded in [STATUS.md](STATUS.md). Phases 4–10 not started.** Each phase needs your
+**Status (2026-12-04): phases 1–3 complete. Phase 2 was fake-server verified and then verified
+against a real Ollama on the Linux laptop. Phase 3 (storage, `5e11cab`) passed on Windows, in CI
+(run 47134344846) and on the ThinkPad; results in [STATUS.md](STATUS.md). Phases 4–10 not started.** Each phase needs your
 authorisation before it begins. Governing decisions are in [DECISIONS.md](DECISIONS.md) (ADR-001,
 ADR-022–035), and the gate is [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
@@ -136,7 +136,10 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 
 ## Phase 3 — Storage foundation
 
-> **Implemented 2026-12-03** under the owner decisions D1–D11 (ADR-037). Details for everyday use:
+> **Complete (2026-12-04).** Implemented 2026-12-03 under the owner decisions D1–D11 (ADR-037),
+> commit `5e11cab`. Verified on Windows (394 passed, 24 skipped), in CI run 47134344846
+> (ubuntu-24.04: 417 passed, 1 skipped; windows-latest: 394 passed, 24 skipped) and on the ThinkPad
+> (owner-run `npm run check`, Mint 22.2, Node v24.22.3: 417 passed, 1 skipped). Details for everyday use:
 > [STORAGE.md](STORAGE.md). What exists, in `src/storage/`:
 >
 > - **3a primitives** (`sqlite.ts`, `migrate.ts`): synchronous-only, non-nesting `transaction()`
