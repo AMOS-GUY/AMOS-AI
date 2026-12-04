@@ -297,6 +297,14 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       );
     });
 
+    it("never puts the provider's error code in a message (a server could echo the key as a code)", async () => {
+      const t = await setup(v, (_q, res) => json(res, 400, { error: { code: KEY } }));
+      const error = await failure(t.provider.complete(req()));
+      expect(JSON.stringify({ m: error.message, d: error.details })).not.toContain(KEY);
+      const s = await setup(v, (_q, res) => json(res, 400, { error: { code: KEY } }));
+      expect(JSON.stringify(await collect(s.provider, req()))).not.toContain(KEY);
+    });
+
     it("passes on a bounded Retry-After for a later caller, never retrying itself", async () => {
       let retryAfter = "7";
       const t = await setup(v, (_q, res) =>
@@ -435,6 +443,28 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       ]);
       expect(JSON.stringify(out)).not.toContain("thinking");
       expect(t.sink.records.some((r) => r["outcome"] === "output_limit_stop")).toBe(true);
+    });
+
+    it("stops on the estimate of reasoning text alone, even with few chunks", async () => {
+      // 3 chunks (far below the chunk-count stop) carrying ~150 tokens of reasoning.
+      const t = await setup(v, (_q, res) =>
+        sse(
+          res,
+          events(
+            ...Array.from({ length: 3 }, () =>
+              chunk({ reasoning_content: "consider every case carefully ".repeat(10) }),
+            ),
+            chunk({ content: "Short answer." }, "stop"),
+            usageChunk(10, 5),
+            "[DONE]",
+          ),
+        ),
+      );
+      const out = await collect(t.provider, req({ maxOutputTokens: 50 }));
+      expect(out).toEqual([
+        { type: "usage", usage: { origin: "unavailable" } },
+        { type: "done", finishReason: "length" },
+      ]);
     });
 
     it("fails a stream whose reported output exceeds the limit, still reporting usage first", async () => {
