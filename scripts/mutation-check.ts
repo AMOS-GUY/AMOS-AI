@@ -27,6 +27,10 @@ const PRIM = "src/budget/primitives.test.ts";
 const BYPASS = "src/core/budget-reservation.test.ts";
 const CONC = "tests/budget-concurrency.test.ts";
 const CFG = "src/config/budget-config.test.ts";
+// Phase 5 (ADR-039)
+const CLOUD = "src/providers/cloud-providers.test.ts";
+const CLOUD_GUARD = "src/providers/cloud-guard.test.ts";
+const CC = "src/providers/chat-completions.ts";
 
 const M: readonly Mutant[] = [
   {
@@ -74,8 +78,10 @@ const M: readonly Mutant[] = [
   {
     id: "release-on-timeout",
     file: "src/budget/guard.ts",
-    find: "errorKind = providerErrorKind(error);",
-    repl: 'errorKind = providerErrorKind(error); usage = { origin: "reported", inputTokens: 0, outputTokens: 0 };',
+    // Targets the line that sets a failed attempt's usage (since phase 5), so the mutant is not
+    // overwritten by it.
+    find: "usage = reportedUsageOf(error);",
+    repl: 'usage = { origin: "reported", inputTokens: 0, outputTokens: 0 };',
     tests: [GUARD],
   },
   {
@@ -198,6 +204,119 @@ const M: readonly Mutant[] = [
     find: "  day: 100_000,",
     repl: "  day: 200_000,",
     tests: [CFG],
+  },
+  // ---- Phase 5: cloud providers (ADR-039) ----
+  {
+    id: "p5-drop-budget-token-at-gate",
+    file: CC,
+    find: "      request.budget,\n    );",
+    repl: "    );",
+    tests: [CLOUD, CLOUD_GUARD],
+  },
+  {
+    id: "p5-read-key-after-gate",
+    file: CC,
+    multi: [
+      ["    const key = this.#key();\n    const items", "    const items"],
+      [
+        "    return this.#deps.http.request({\n      url: this.#chatUrl,",
+        "    const key = this.#key();\n    return this.#deps.http.request({\n      url: this.#chatUrl,",
+      ],
+    ],
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-reasoning-not-counted-toward-stop",
+    file: CC,
+    find: "generated += reasoning + piece;",
+    repl: "generated += piece;",
+    tests: [CLOUD, "src/providers/model-studio.test.ts"],
+  },
+  {
+    id: "p5-reasoning-returned-as-text",
+    file: CC,
+    find: 'if (piece !== "") yield { type: "text_delta", text: piece };',
+    repl: 'if (piece !== "" || reasoning !== "") yield { type: "text_delta", text: reasoning + piece };',
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-partial-usage-as-reported",
+    file: CC,
+    find: "z.object({ prompt_tokens: count, completion_tokens: count })",
+    repl: "z.object({ prompt_tokens: count, completion_tokens: count.default(0) })",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-over-limit-output-returned",
+    file: CC,
+    find: 'if (usage.origin === "reported" && usage.outputTokens > request.maxOutputTokens) {\n        // The provider ignored max_tokens.',
+    repl: "if (false) {\n        // The provider ignored max_tokens.",
+    tests: [CLOUD, CLOUD_GUARD],
+  },
+  {
+    id: "p5-over-limit-error-drops-usage",
+    file: CC,
+    find: 'throw this.#fail("server", "exceeded the requested output limit.", usageDetail(usage));',
+    repl: 'throw this.#fail("server", "exceeded the requested output limit.");',
+    tests: [CLOUD, CLOUD_GUARD],
+  },
+  {
+    id: "p5-guard-ignores-error-usage",
+    file: "src/budget/guard.ts",
+    find: "      usage = reportedUsageOf(error);\n",
+    repl: "",
+    tests: [CLOUD_GUARD],
+  },
+  {
+    id: "p5-health-contacts-while-cloud-off",
+    file: CC,
+    find: "if (this.#deps.gate.policy(this.id)?.enabled !== true) {",
+    repl: "if (false) {",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-error-includes-provider-code",
+    file: CC,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the snippet is source text, not a template
+    find: "return this.#fail(kind, `returned HTTP ${res.status} (${kind}).`, {",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the snippet is source text, not a template
+    repl: "return this.#fail(kind, `returned HTTP ${res.status} (${kind}) ${code ?? ''}.`, {",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-end-without-done-accepted",
+    file: CC,
+    find: "      if (!done) {\n",
+    repl: "      if (false) {\n",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-no-stream-usage-request",
+    file: CC,
+    find: "...(stream ? { stream_options: { include_usage: true } } : {}),",
+    repl: "",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-no-client-side-stop",
+    file: CC,
+    find: "            chunks > request.maxOutputTokens ||\n            withSafetyMargin(estimateTextTokens(generated)) > request.maxOutputTokens",
+    repl: "            false",
+    tests: [CLOUD],
+  },
+  {
+    id: "p5-deepseek-402-not-quota",
+    file: "src/providers/deepseek.ts",
+    find: 'if (status === 402) return "quota";',
+    repl: "",
+    tests: ["src/providers/deepseek.test.ts"],
+  },
+  {
+    id: "p5-model-studio-content-filter-code-ignored",
+    file: "src/providers/model-studio.ts",
+    find: 'if (CONTENT_FILTER_CODES.has(code)) return "content_filter";',
+    repl: "",
+    tests: ["src/providers/model-studio.test.ts"],
   },
 ];
 

@@ -1,14 +1,14 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-04 (M1a phase 4 — budget and usage engine — implemented: Windows and CI verified, ThinkPad run pending; ADR-038)_
+_Last updated: 2026-12-05 (M1a phase 5 — DeepSeek and Model Studio providers — implemented against fake servers only; Windows verified, CI on the PR, ThinkPad run pending; ADR-039)_
 
 ## Current phase
 
 **M1a phases 1 (provider foundation), 2 (Ollama provider) and 3 (storage foundation) are complete.
 Phase 3 (`5e11cab`) passed on Windows, in CI run 47134344846 (Ubuntu and Windows) and on the
 ThinkPad (owner-run, 417 passed, 1 skipped). Phase 4 (budget and usage engine, ADR-038) is
-implemented and merged (`e22c3de`). It passes on Windows and in CI run 47281139715 (Ubuntu 537 passed, 1 skipped; Windows 514 passed, 24 skipped). Your ThinkPad run is still needed. Phases 5–10 have not
-started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+implemented and merged (`e22c3de`). It passes on Windows and in CI run 47281139715 (Ubuntu 537 passed, 1 skipped; Windows 514 passed, 24 skipped). Your ThinkPad run is still needed. Phase 5 (DeepSeek and Model Studio, ADR-039) is implemented
+against fake servers only: no real cloud request, key or spending. Phases 6–10 have not started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
 Phase 1 added:
 
@@ -72,7 +72,24 @@ Phase 4 added the budget and usage engine (ADR-038; details in
 A cloud request body now needs a single-use budget reservation token at the egress gate, so no
 code path can send to the cloud without a committed reservation. Output above 1,500 tokens is
 refused, never clamped. Ollama's streaming stop now uses the shared estimator. **No cloud provider
-exists yet, nothing calls the guard yet, and no cloud request or spending has happened.**
+existed in phase 4, nothing calls the guard yet, and no cloud request or spending has happened.**
+
+Phase 5 added the DeepSeek and Model Studio providers (ADR-039; details in
+[M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md#phase-5--deepseek-and-model-studio-implementations-fake-servers-only)):
+
+- one chat-completions engine with a per-provider dialect;
+- a budget token required for every request;
+- the key checked before the token is spent;
+- no retries or fallback;
+- sanitised errors;
+- strict usage reporting and stream completion;
+- reasoning text never returned, but counted toward the output stop;
+- over-limit usage settled as an overrun;
+- `health()` silent while cloud use is off.
+
+172 new tests run against loopback fake servers and the real guard and ledger. There are 15 new
+mutation checks. **Every provider API detail is a documented assumption for phase 6. Nothing
+constructs these providers yet (phase 7), and no real cloud request, key or spending was used.**
 
 **Known Ollama limitation:** AMOS does not set `num_ctx`, so the context window is not enforced by
 the provider. The provisional `contextWindow` of 2,048 for `qwen2.5:7b` is unverified. No cloud
@@ -97,20 +114,20 @@ a GitHub sign-in. No ThinkPad run was reported at `6c1999d` itself; the later ow
 suite, which include those tests, passed at `ec67cdf` (344 passed, 1 skipped) and `5e11cab` (417
 passed, 1 skipped).
 
-| Milestone              | State                                                                                                                                                                                   |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                                                            |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                                                         |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                                                       |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                                                       |
-| M1 Core agent (CLI)    | **In progress** — phases 1–3 done (Ollama real laptop run 2026-12-03; storage verified on the ThinkPad 2026-12-04); phase 4 implemented (ThinkPad run pending); phases 5–10 not started |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                                                         |
-| M2 Tool execution      | Not started                                                                                                                                                                             |
-| M2.5 Laptop checkpoint | Not started                                                                                                                                                                             |
-| M3 Skills & MCP        | Not started                                                                                                                                                                             |
-| M4 Knowledge           | Not started                                                                                                                                                                             |
-| M5 Remote              | Not started                                                                                                                                                                             |
-| M6 Reliability         | Not started                                                                                                                                                                             |
+| Milestone              | State                                                                                                                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                                                                                                                |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                                                                                                             |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                                                                                                           |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                                                                                                           |
+| M1 Core agent (CLI)    | **In progress** — phases 1–3 done (Ollama real laptop run 2026-12-03; storage verified on the ThinkPad 2026-12-04); phase 4 implemented (ThinkPad run pending); phase 5 implemented against fake servers (ADR-039); phases 6–10 not started |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                                                                                                             |
+| M2 Tool execution      | Not started                                                                                                                                                                                                                                 |
+| M2.5 Laptop checkpoint | Not started                                                                                                                                                                                                                                 |
+| M3 Skills & MCP        | Not started                                                                                                                                                                                                                                 |
+| M4 Knowledge           | Not started                                                                                                                                                                                                                                 |
+| M5 Remote              | Not started                                                                                                                                                                                                                                 |
+| M6 Reliability         | Not started                                                                                                                                                                                                                                 |
 
 ## What exists
 
@@ -125,6 +142,7 @@ passed, 1 skipped).
 | Logging     | JSON logger, redaction, content omission, rotating file sink in a private directory                                                                                           | ✓ (POSIX modes: Ubuntu CI*)                                                                                                                                        |
 | Storage     | `node:sqlite` wrapper: private dir/files, symlink refusal, `temp_store=MEMORY`, transactions, migrations                                                                      | ✓ (POSIX modes: Ubuntu CI*)                                                                                                                                        |
 | CLI         | `amos doctor` (incl. directory privacy), `paths`, `config show`, `version`, per-command `--help`                                                                              | ✓ (POSIX doctor checks: Ubuntu CI*)                                                                                                                                |
+| Cloud prov. | phase 5: DeepSeek + Model Studio via one chat-completions engine and per-provider dialects; budget token, key-before-gate, sanitised errors, strict usage (ADR-039)           | ✓ Windows, fake servers only; 172 tests; 15 mutation checks; no real request                                                                                       |
 | Budget      | phase 4: µUSD money, dated prices, UTC periods, estimator, guard, reservation token, migration 3 ledger, process-aware recovery (ADR-038)                                     | ✓ Windows + CI; multi-process tests; 23 mutation checks                                                                                                            |
 | Boundaries  | static test: only `src/net` does networking, only `src/storage` uses SQLite, only doctor spawns processes                                                                     | ✓                                                                                                                                                                  |
 | CI          | ubuntu-24.04 + windows-latest, actions v7                                                                                                                                     | ✓ runs 44750582701 (`c7990ad`), 44788221582 (`a8001a3`), 44813260562 (`fbe88cf`), 46262421097 (`6c1999d`), 47134344846 (`5e11cab`), 47281139715 (`d72b2b4`) passed |
@@ -165,6 +183,9 @@ passed, 1 skipped).
 | 2026-12-04 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47165590284 on `19b474f` (phase 3 docs) | **Windows failed**: `store.test.ts` "refuses a damaged database…" took 5,625 ms against the 5 s timeout (300 auto-commits); Ubuntu passed. Fixed in `5eb391b` (one transaction, ~19 ms) |
 | 2026-12-04 | Windows, Node 24.18.0 | M1a phase 4: `npm run check`; 23 budget mutations | pass — 514 passed, 24 skipped (36 files); secret scan 117 files, no findings; 22 mutations caught, 1 equivalent |
 | 2026-12-04 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47281139715 on `d72b2b4` (M1a phase 4, PR #2, merged as `e22c3de`) | all steps passed on both — Ubuntu 537 passed, 1 skipped; Windows 514 passed, 24 skipped; secret scan 117 files, no findings |
+| 2026-12-05 | Windows, Node 24.18.0 | M1a phase 5: `npm run check`; full mutation script (38 mutants) | pass — 686 passed, 24 skipped (41 files); secret scan 127 files, no findings; 37 mutants killed, 1 equivalent. Fake servers only |
+| 2026-12-05 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47402745606 on `08afe80` (M1a phase 5, PR #4) | all steps passed on both — Ubuntu 709 passed, 1 skipped; Windows 686 passed, 24 skipped; secret scan 128 files, no findings |
+| 2026-12-05 | Windows, Node 24.18.0 | PR #4 review fix (SSE split CRLF across an empty chunk, +1 test) | pass — 687 passed, 24 skipped (41 files); secret scan 128 files, no findings |
 
 ## Environment findings (dev machine, 2026-11-20)
 
@@ -196,7 +217,11 @@ Phase 4 leaves these for you:
    `num_predict`. Keep it (ADR-035 literal), or loosen it for local providers only.
 4. **Price staleness (Q-3)** and a **clock lock-out remedy (Q-7)**: there are none in M1 unless you
    ask for them.
-5. **Authorisation for phase 5** (DeepSeek and Model Studio against fake servers only).
+5. **Phase 6 authorisation:** one minimal, budgeted real request per cloud provider, with your key,
+   your dated prices and `cloud.enabled: true` only for the test. It confirms the assumptions listed
+   in ADR-039. Phase 5 itself was authorised on 2026-12-05 and is done.
+6. **Limits only lowered (P8):** still **unresolved**. The implementation is unchanged (config may
+   lower the $0.05/$0.10/$2.00 ceilings but not raise them) until you decide.
 
 Earlier phase 4 planning questions are resolved by ADR-038. The configuration needed before any
 cloud test (your dated prices, `cloud.enabled`) is listed in [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) and
@@ -219,3 +244,6 @@ cloud test (your dated prices, `cloud.enabled`) is listed in [M1A_IMPLEMENTATION
   - the token estimator is uncalibrated;
   - a corrected forward clock jump pauses cloud use until real time catches up;
   - nothing calls the guard yet.
+- Cloud providers (ADR-039): verified only against fake servers; a reservation is kept, not
+  released, when a request fails before its token was spent; not constructed from config until
+  phase 7.

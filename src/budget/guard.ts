@@ -16,6 +16,7 @@ import {
   type ProviderRequest,
   type ProviderStreamEvent,
   type Usage,
+  usageSchema,
 } from "../core/provider.ts";
 import type { Logger } from "../logging/logger.ts";
 import type { StoreContext } from "../storage/context.ts";
@@ -129,6 +130,10 @@ export class BudgetGuard {
     } catch (error) {
       outcome = isCancellation(error) ? "cancelled" : "failed";
       errorKind = providerErrorKind(error);
+      // A provider error may still carry the usage the provider reported (for example when it
+      // ignored max_tokens). ADR-029: a failed attempt keeps its reservation unless usage is
+      // reported, so reported usage is settled, and an overrun is booked rather than hidden.
+      usage = reportedUsageOf(error);
       throw error;
     } finally {
       this.#finish(prepared, outcome, usage, errorKind);
@@ -322,6 +327,15 @@ export class BudgetGuard {
 
 function isCancellation(error: unknown): boolean {
   return isAmosError(error) && error.code === "NETWORK_CANCELLED";
+}
+
+/** Usage a PROVIDER error carries in `details.usage`, if it is valid provider-reported usage. */
+function reportedUsageOf(error: unknown): Usage {
+  if (!isAmosError(error) || error.code !== "PROVIDER") return { origin: "unavailable" };
+  const parsed = usageSchema.safeParse(error.details["usage"]);
+  return parsed.success && parsed.data.origin === "reported"
+    ? parsed.data
+    : { origin: "unavailable" };
 }
 
 function providerErrorKind(error: unknown): ProviderErrorKind | undefined {

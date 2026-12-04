@@ -109,6 +109,7 @@ What varies between providers is **configuration**: `baseUrl`, `apiKeyEnv`, `loc
   - `ollama/qwen2.5:7b`: 2,048 context, because Ollama's default context is small.
 
   An entry becomes `verified` only with a `verifiedOn` date, after real evidence (phase 6).
+
 - **No prices**, ever, in the defaults file; a test enforces it.
 - **Selection only.** `selectModels` / `meetsRequirements` filter candidates. They never authorise
   anything; the egress gate decides from provider policy alone.
@@ -144,7 +145,13 @@ UTC timestamp.
   retries or fallback. Verified against a fake server, and against a real Ollama 0.23.1 with
   `qwen2.5:7b` on the laptop (2026-12-03, 7/7 checks). The context window (`num_ctx`) is not
   enforced, and the provisional value is unverified.
-- **DeepSeek, Model Studio:** not implemented (phase 5).
+- **DeepSeek, Model Studio:** `src/providers/deepseek.ts` and `model-studio.ts`, M1a phase 5
+  (ADR-039). A shared chat-completions engine (`chat-completions.ts`) is combined with a
+  per-provider dialect for error codes and finish reasons. Both are cloud-only and need a budget
+  reservation token. They make no retries and no fallback, never return reasoning text, and use
+  strict usage reporting. **Verified only against fake servers.** No real request has been made.
+  Every API detail they rely on is a documented assumption for phase 6 to confirm. Nothing in AMOS
+  constructs them until the router (phase 7).
 
 ## Offline mode
 
@@ -226,6 +233,7 @@ Planned enforcement (M1; nothing is implemented yet):
   - billed (the provider console).
 
   AMOS enforces on the first two and never presents them as billing.
+
 - **Rate limits.** Respect `429` with `Retry-After`; the circuit breaker prevents hammering.
 - **Script-aware estimates.** Chinese text uses far more tokens per character than English, and the
   estimate uses a **20%** safety margin (ADR-035). The margin only ever makes limits stricter.

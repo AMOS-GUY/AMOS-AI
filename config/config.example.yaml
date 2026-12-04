@@ -51,7 +51,9 @@ providers: {}
 # models: optional. Each entry here REPLACES the shipped default for that model
 # (config/model-defaults.yaml) — the values below are examples of your own assertions, not verified
 # facts. Capabilities only help choose a model; they never grant permission to send data.
-# Nothing contacts these providers yet: no provider implementation exists (M1a phase 1).
+# The DeepSeek and Model Studio implementations exist (M1a phase 5) but are tested only against
+# fake servers, and nothing in AMOS calls them yet (the router arrives in phase 7). Even then a cloud
+# provider receives nothing unless cloud.enabled is true and the budget has room (ADR-039).
 # >>> example providers
 # providers:
 #   deepseek:
@@ -67,6 +69,13 @@ providers: {}
 #         maxOutputTokens: 8192
 #         toolCalling: native
 #         structuredOutput: json_object
+#   model-studio:
+#     kind: model-studio
+#     baseUrl: https://dashscope-intl.aliyuncs.com/compatible-mode/v1   # region-specific
+#     apiKeyEnv: DASHSCOPE_API_KEY      # the value lives in secrets.env
+#     location: cloud
+#     privacy:
+#       allowPersonalData: false
 #   ollama:
 #     kind: ollama
 #     baseUrl: http://127.0.0.1:11434   # server root (optional: this is the default)

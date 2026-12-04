@@ -14,8 +14,9 @@ The phased blueprint is [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md)
 
 **M1a phases 1 and 2 (Ollama provider) are complete.** Phase 2 was fake-server verified and then
 passed a real-Ollama run on the laptop (2026-12-03, Ollama 0.23.1, `qwen2.5:7b`, 7/7 checks).
-Phases 3–10 have not started; each needs your authorisation. No cloud provider has been tested,
-and no authenticated request has been made. The remaining open
+Phases 3 (storage), 4 (budget engine, ADR-038) and 5 (DeepSeek and Model Studio, ADR-039) are
+implemented. Phase 5 was tested against fake servers only: no cloud provider has received a real
+request, and no authenticated request has been made. Phases 6–10 need your authorisation. The remaining open
 items are implementation-level questions listed per phase in the plan, not architecture decisions.
 
 Recommended, not blocking: run `npm run check` on the ThinkPad at `6c1999d` (expected 275 passed,
@@ -135,7 +136,9 @@ dependencies, tests, security gates and acceptance criteria:
 
 _Phase 4 (ADR-038) meets the budget, token-limit and oversized-input criteria **at library level**,
 with fake providers and real SQLite, in multi-process tests. The boxes stay open until the agent
-loop and daemon use the guard end-to-end and a cloud provider exists (phases 5–8)._
+loop and daemon use the guard end-to-end (phases 7–8). Phase 5 (ADR-039) adds the cloud providers,
+tested through the real guard against fake servers only; phase 6 must confirm them with real,
+budgeted requests._
 
 - [ ] **Local:** chat streams end-to-end from Ollama via `amos chat` → `amosd`, including in offline
       mode (manual, recorded).

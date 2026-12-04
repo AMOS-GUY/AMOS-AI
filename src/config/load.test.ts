@@ -249,12 +249,16 @@ describe("config/config.example.yaml", () => {
 
   it("stays valid with the commented provider and privacy examples enabled", () => {
     const config = validateConfig(parseYamlConfig(withExamplesEnabled(), "example"), "example");
-    expect(Object.keys(config.providers).sort()).toEqual(["deepseek", "ollama"]);
+    expect(Object.keys(config.providers).sort()).toEqual(["deepseek", "model-studio", "ollama"]);
     expect(config.providers["ollama"]).toMatchObject({
       location: "local",
       privacy: { allowPersonalData: true },
     });
     expect(config.providers["deepseek"]?.privacy.allowPersonalData).toBe(false);
+    expect(config.providers["model-studio"]).toMatchObject({
+      kind: "model-studio",
+      location: "cloud",
+    });
     expect(config.privacy.directories.map((d) => d.label)).toEqual(["local_only", "public"]);
     expect(config.pricing).toEqual([
       {

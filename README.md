@@ -94,13 +94,17 @@ for one run; `AMOS_CONFIG_DIR`, `AMOS_DATA_DIR`, `AMOS_STATE_DIR` relocate the d
     local:
       kind: ollama
       # baseUrl: http://127.0.0.1:11434   # optional; the server root, no /v1
-      location: local                     # required; Ollama is local-only in M1
+      location: local # required; Ollama is local-only in M1
       privacy:
-        allowPersonalData: true           # it runs on this machine
+        allowPersonalData: true # it runs on this machine
   ```
 
   AMOS never downloads or discovers models. Pull the model yourself (`ollama pull qwen2.5:7b`).
-- DeepSeek and Model Studio are configuration only for now (later phases).
+
+- **DeepSeek and Model Studio (cloud)** are implemented in code (M1a phase 5) but tested only
+  against fake servers. No command uses them yet, and no real request has been made. Even when
+  they are wired in, nothing is sent unless you set `cloud.enabled: true`, enter prices, and stay
+  within the budget.
 
 **Privacy (conservative by default).** Data nobody classified is `local_only`: it never leaves this
 machine. Every provider must say `privacy.allowPersonalData: true|false`; `false` means it only ever

@@ -173,7 +173,7 @@ AMOS-AI/
 │   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model); SEC-02 ancestor checks (ADR-031)
 │   ├── net/                # ✅ M0.1 the single HTTP transport: enforced timeouts, cleared bodies only
 │   ├── cli/                # ✅ `amos` command: doctor, paths, config show
-│   ├── providers/          # 🟡 model defaults + selection (phase 1); Ollama provider (phase 2, fake-server + real-Ollama verified); DeepSeek/Model Studio, router later
+│   ├── providers/          # 🟡 model defaults + selection (phase 1); Ollama provider (phase 2, fake-server + real-Ollama verified); DeepSeek/Model Studio (phase 5, fake-server verified only, ADR-039); router later
 │   ├── agent/              #    M1 agent loop, task runner
 │   ├── api/                #    M1 HTTP routes, SSE, auth
 │   ├── policy/             #    M2 permission engine, path guard, command classifier, approvals
@@ -388,8 +388,9 @@ _Phase 4 (ADR-038):_ `src/budget/guard.ts` is the single entry point for a meter
 checks the output limit, the input limit, the cloud opt-in, privacy and the price, reserves the
 worst case atomically, and then issues a single-use **budget reservation token**. For a cloud
 provider, the egress gate clears a body only with such a token, so no code path can send a cloud
-request without a committed reservation. The guard settles in `finally`. No cloud provider exists
-yet (phase 5), and nothing calls the guard until the agent loop (phase 7).
+request without a committed reservation. The guard settles in `finally`. The phase 5 cloud providers
+(ADR-039) pass the token to the gate and are tested end to end through the guard, but only against
+fake servers. Nothing calls the guard until the agent loop (phase 7).
 
 **Secrets.** API keys come from environment variables or `~/.config/amos/secrets.env` (mode 0600,
 checked at startup). Config files reference keys by name (`apiKeyEnv: DEEPSEEK_API_KEY`), never by
