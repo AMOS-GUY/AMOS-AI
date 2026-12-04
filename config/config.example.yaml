@@ -79,3 +79,31 @@ providers: {}
 #         maxOutputTokens: 4096
 #         toolCalling: native
 # <<<
+
+cloud:
+  # Cloud use is opt-in (ADR-029). While this is false, no cloud provider receives anything,
+  # whatever providers.* says. Local providers (Ollama) never need it.
+  enabled: false
+
+budget:
+  # Cumulative cloud spending limits in USD, as quoted strings (never bare numbers).
+  # Periods are UTC: the day resets at 00:00 UTC (08:00 in UTC+8), the month on the 1st.
+  # These are the approved ceilings: you may lower them; higher values are refused (ADR-038).
+  perTaskUsd: "0.05"
+  perDayUsd: "0.10"
+  perMonthUsd: "2.00"
+
+pricing: []
+# Your USD prices per million tokens, each with the UTC date it applies from. A cloud model
+# without an entry in effect is never called ("unknown price = no request"). Keep old entries:
+# each request uses the latest entry on or before its UTC date, and a reserved request keeps the
+# price it was reserved at. Copy the provider's current prices yourself; the values below are
+# placeholders, NOT real prices. Quote every amount.
+# >>> example pricing
+# pricing:
+#   - provider: deepseek
+#     model: deepseek-chat
+#     inputUsdPerMillionTokens: "0.00"   # placeholder: enter the real price
+#     outputUsdPerMillionTokens: "0.00"  # placeholder: enter the real price
+#     effectiveFrom: "2026-12-01"
+# <<<

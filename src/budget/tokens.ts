@@ -14,11 +14,11 @@ import { MAX_INPUT_TOKENS_PER_REQUEST } from "../core/limits.ts";
  *  - CJK ideographs, kana and Hangul: 1 token per character. Common characters are usually single
  *    tokens; rare ones can take 2-3 in byte-level BPE, so very rare-character text could be
  *    under-counted. This is a known, documented limitation.
- *  - ASCII letters: a run of up to 12 letters (an ordinary word) counts ceil(n / 3); a longer run
- *    (identifiers, base64, hex without digits) counts ceil(n / 2).
- *  - Digits: 1 token each (several tokenizers split numbers into single digits).
- *  - Punctuation and symbols: 1 token each. Newlines: 1 each. One space between words is free
- *    (BPE merges it into the next word); longer whitespace runs count ceil(n / 4).
+ *  - ASCII letters and digits are measured as alphanumeric runs. Every digit is 1 token (several
+ *    tokenizers split numbers into single digits). Letters count ceil(n / 3) in a run of up to 12
+ *    characters (an ordinary word) and ceil(n / 2) in a longer run (identifiers, hex, base64).
+ *  - Punctuation and symbols: 1 token each. Newlines: 1 each. One space before a word is free
+ *    (BPE merges it into the word); other whitespace counts ceil(n / 4), at least 1.
  *  - Each message adds MESSAGE_OVERHEAD for role and template tokens; each request adds
  *    REQUEST_OVERHEAD.
  *
@@ -31,7 +31,7 @@ import { MAX_INPUT_TOKENS_PER_REQUEST } from "../core/limits.ts";
 export const ESTIMATOR_VERSION = 1;
 export const MESSAGE_OVERHEAD = 8;
 export const REQUEST_OVERHEAD = 16;
-const LONG_LETTER_RUN = 12;
+const LONG_RUN = 12;
 
 function isCjk(cp: number): boolean {
   return (
@@ -49,42 +49,48 @@ function utf8Length(cp: number): number {
 }
 
 const isLetter = (cp: number) => (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
+const isDigit = (cp: number) => cp >= 0x30 && cp <= 0x39;
 const isHorizontalSpace = (cp: number) => cp === 0x20 || cp === 0x09 || cp === 0x0d;
 
 /** Estimated tokens for one piece of text (no message overhead, no margin). */
 export function estimateTextTokens(text: string): number {
   if (typeof text !== "string") throw new AmosError("INTERNAL", "Token estimates need text.");
   let tokens = 0;
-  let letters = 0;
+  let letters = 0; // current alphanumeric run: letters
+  let digits = 0; //                          and digits
   let spaces = 0;
-  const flushLetters = () => {
-    if (letters > 0) tokens += Math.ceil(letters / (letters > LONG_LETTER_RUN ? 2 : 3));
+  const flushRun = () => {
+    const length = letters + digits;
+    if (length > 0) tokens += digits + Math.ceil(letters / (length > LONG_RUN ? 2 : 3));
     letters = 0;
+    digits = 0;
   };
-  const flushSpaces = () => {
-    if (spaces > 1) tokens += Math.ceil(spaces / 4);
+  // A single space before a word is merged into it by BPE; anything else costs at least 1.
+  const flushSpaces = (beforeText: boolean) => {
+    if (spaces > 1 || (spaces === 1 && !beforeText)) tokens += Math.ceil(spaces / 4);
     spaces = 0;
   };
   for (const ch of text) {
     const cp = ch.codePointAt(0) as number;
-    if (isLetter(cp)) {
-      flushSpaces();
-      letters++;
+    if (isLetter(cp) || isDigit(cp)) {
+      flushSpaces(true);
+      if (isLetter(cp)) letters++;
+      else digits++;
       continue;
     }
-    flushLetters();
+    flushRun();
     if (isHorizontalSpace(cp)) {
       spaces++;
       continue;
     }
-    flushSpaces();
+    flushSpaces(true);
     if (cp < 0x80)
-      tokens += 1; // digit (1 each), newline, punctuation, symbol, control
+      tokens += 1; // newline, punctuation, symbol, control
     else if (isCjk(cp)) tokens += 1;
     else tokens += utf8Length(cp);
   }
-  flushLetters();
-  flushSpaces();
+  flushRun();
+  flushSpaces(false);
   return tokens;
 }
 

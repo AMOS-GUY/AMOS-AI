@@ -255,6 +255,10 @@ const usdString = (what: string) =>
       `${what} must be a quoted decimal USD string with at most 6 decimals, e.g. "0.05"`,
     );
 
+/** µUSD for a string that already passed the pattern; null otherwise (its own issue is reported). */
+const microOrNull = (value: unknown): number | null =>
+  typeof value === "string" && USD_DECIMAL_PATTERN.test(value) ? parseUsd(value) : null;
+
 /** Cloud opt-in (ADR-029 rule 1): off unless the owner turns it on. */
 const cloudSchema = z
   .object({
@@ -275,9 +279,10 @@ const budgetSchema = z
   })
   .strict()
   .superRefine((b, ctx) => {
-    const task = parseUsd(b.perTaskUsd);
-    const day = parseUsd(b.perDayUsd);
-    const month = parseUsd(b.perMonthUsd);
+    const task = microOrNull(b.perTaskUsd);
+    const day = microOrNull(b.perDayUsd);
+    const month = microOrNull(b.perMonthUsd);
+    if (task === null || day === null || month === null) return;
     const ceilings: [keyof typeof b, number, number, string][] = [
       ["perTaskUsd", task, APPROVED_BUDGET_CEILINGS_MICRO_USD.task, "0.05"],
       ["perDayUsd", day, APPROVED_BUDGET_CEILINGS_MICRO_USD.day, "0.10"],
@@ -301,7 +306,7 @@ const budgetSchema = z
   });
 
 const priceUsd = (what: string) =>
-  usdString(what).refine((v) => parseUsd(v) <= MAX_PRICE_MICRO_USD_PER_MTOK, {
+  usdString(what).refine((v) => (microOrNull(v) ?? 0) <= MAX_PRICE_MICRO_USD_PER_MTOK, {
     message: `${what} cannot exceed $1000 per million tokens`,
   });
 

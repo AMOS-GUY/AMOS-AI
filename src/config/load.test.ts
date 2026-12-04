@@ -236,6 +236,7 @@ describe("config/config.example.yaml", () => {
     const lines = text.split("\n");
     lines[lines.indexOf("providers: {}")] = "";
     lines[lines.indexOf("  directories: []")] = "";
+    lines[lines.indexOf("pricing: []")] = "";
     let inside = false;
     const out: string[] = [];
     for (const line of lines) {
@@ -255,6 +256,16 @@ describe("config/config.example.yaml", () => {
     });
     expect(config.providers["deepseek"]?.privacy.allowPersonalData).toBe(false);
     expect(config.privacy.directories.map((d) => d.label)).toEqual(["local_only", "public"]);
+    expect(config.pricing).toEqual([
+      {
+        provider: "deepseek",
+        model: "deepseek-chat",
+        inputUsdPerMillionTokens: "0.00",
+        outputUsdPerMillionTokens: "0.00",
+        effectiveFrom: "2026-12-01",
+      },
+    ]);
+    expect(config.cloud.enabled).toBe(false);
   });
 
   it("documents every provider with an explicit privacy policy", () => {
