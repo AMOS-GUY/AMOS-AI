@@ -182,7 +182,7 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 > owner's phase 4 authorisation with default policies P1–P18, and it fixes defects D1–D4 of
 > [PHASE4_DESIGN_REVIEW.md](PHASE4_DESIGN_REVIEW.md). Verified on Windows (dev PC, Node 24.18.0):
 > `npm run check` passes with 514 passed and 24 skipped (36 files), and the secret scan of 117 files
-> found nothing. CI results are recorded in [STATUS.md](STATUS.md). **There is no ThinkPad run
+> found nothing. In CI run 47281139715 on `d72b2b4` (merged as `e22c3de`, PR #2), ubuntu-24.04 ran 537 passed and 1 skipped, and windows-latest ran 514 passed and 24 skipped. **There is no ThinkPad run
 > yet.** No cloud provider exists, and no cloud request or spending has happened.
 >
 > - **4a money and prices** (`src/budget/money.ts`, `pricing.ts`, `periods.ts`):
