@@ -303,7 +303,9 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 > **Implemented (2026-12-05), ADR-039, branch `feat/m1a-phase5-cloud-providers`.** It was built
 > under the owner's autonomous-mission authorisation of 2026-12-05: **fake servers only**, with no
 > real request, no real key and no spending. On Windows (dev PC, Node 24.18.0), `npm run check`
-> passes with 686 passed and 24 skipped (41 files), and the secret scan of 127 files found nothing.
+> passes with 687 passed and 24 skipped (41 files), and the secret scan of 128 files found nothing.
+> PR CI run 47402745606 (on `08afe80`, before the review fix to the SSE reader) passed: Ubuntu 709
+> passed, 1 skipped; Windows 686 passed, 24 skipped.
 > The mutation script has 38 mutants: 37 are killed and 1 is equivalent (documented). **There is no
 > ThinkPad run.** The CI results are in [STATUS.md](STATUS.md).
 >
@@ -319,12 +321,12 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 >   tables from the public documentation, each an assumption for phase 6.
 > - **5c guard** (`src/budget/guard.ts`): a provider error that carries reported usage (output over
 >   the limit) is settled from that usage, so an overrun is booked rather than hidden.
-> - **5d tests** (171 new):
+> - **5d tests** (172 new):
 >   - `cloud-providers.test.ts`: 128, run for both providers;
 >   - `cloud-guard.test.ts`: 20, through the real guard and ledger;
 >   - `deepseek.test.ts`: 6;
 >   - `model-studio.test.ts`: 11;
->   - `sse.test.ts`: 6;
+>   - `sse.test.ts`: 7;
 >   - a new boundary rule: only reviewed engines call `authorizeForProvider`;
 >   - 15 `p5-*` mutants, all killed.
 >

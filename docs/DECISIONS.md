@@ -973,7 +973,8 @@ streaming. The key goes only in the `Authorization` header.
   switching.
 - **Sanitised errors.** An error message contains only the provider name, the HTTP status and the
   error kind. Provider text is never copied: a server can echo the prompt or the key. Error bodies
-  are read only up to 64K characters, and only to find an error code.
+  are parsed only when they are at most 64K characters, and only to find an error code. The read
+  itself is bounded by the HttpClient response cap (32 MiB).
 - **Usage.** Usage is `reported` only when `prompt_tokens` and `completion_tokens` are both
   non-negative safe integers. Otherwise it is `unavailable`, and the full reservation is kept
   (ADR-038). `completion_tokens` is assumed to include reasoning tokens. Prompt-cache discounts are

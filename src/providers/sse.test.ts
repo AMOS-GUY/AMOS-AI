@@ -28,6 +28,10 @@ describe("sseData", () => {
     ]);
   });
 
+  it("keeps a split CRLF together across an empty chunk, so an event is not cut in two", async () => {
+    expect(await read(["data: a\r", "", "\ndata: b\n\n"])).toEqual(["a\nb"]);
+  });
+
   it("ignores comments, other fields and data split across chunks byte by byte", async () => {
     const text = ': keep-alive\n\nevent: message\nid: 7\nretry: 10\ndata: {"x":1}\n\n';
     expect(await read([...text])).toEqual(['{"x":1}']);

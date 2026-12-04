@@ -87,7 +87,7 @@ Phase 5 added the DeepSeek and Model Studio providers (ADR-039; details in
 - over-limit usage settled as an overrun;
 - `health()` silent while cloud use is off.
 
-171 new tests run against loopback fake servers and the real guard and ledger. There are 15 new
+172 new tests run against loopback fake servers and the real guard and ledger. There are 15 new
 mutation checks. **Every provider API detail is a documented assumption for phase 6. Nothing
 constructs these providers yet (phase 7), and no real cloud request, key or spending was used.**
 
@@ -142,7 +142,7 @@ passed, 1 skipped).
 | Logging     | JSON logger, redaction, content omission, rotating file sink in a private directory                                                                                           | ✓ (POSIX modes: Ubuntu CI*)                                                                                                                                        |
 | Storage     | `node:sqlite` wrapper: private dir/files, symlink refusal, `temp_store=MEMORY`, transactions, migrations                                                                      | ✓ (POSIX modes: Ubuntu CI*)                                                                                                                                        |
 | CLI         | `amos doctor` (incl. directory privacy), `paths`, `config show`, `version`, per-command `--help`                                                                              | ✓ (POSIX doctor checks: Ubuntu CI*)                                                                                                                                |
-| Cloud prov. | phase 5: DeepSeek + Model Studio via one chat-completions engine and per-provider dialects; budget token, key-before-gate, sanitised errors, strict usage (ADR-039)           | ✓ Windows, fake servers only; 171 tests; 15 mutation checks; no real request                                                                                       |
+| Cloud prov. | phase 5: DeepSeek + Model Studio via one chat-completions engine and per-provider dialects; budget token, key-before-gate, sanitised errors, strict usage (ADR-039)           | ✓ Windows, fake servers only; 172 tests; 15 mutation checks; no real request                                                                                       |
 | Budget      | phase 4: µUSD money, dated prices, UTC periods, estimator, guard, reservation token, migration 3 ledger, process-aware recovery (ADR-038)                                     | ✓ Windows + CI; multi-process tests; 23 mutation checks                                                                                                            |
 | Boundaries  | static test: only `src/net` does networking, only `src/storage` uses SQLite, only doctor spawns processes                                                                     | ✓                                                                                                                                                                  |
 | CI          | ubuntu-24.04 + windows-latest, actions v7                                                                                                                                     | ✓ runs 44750582701 (`c7990ad`), 44788221582 (`a8001a3`), 44813260562 (`fbe88cf`), 46262421097 (`6c1999d`), 47134344846 (`5e11cab`), 47281139715 (`d72b2b4`) passed |
@@ -184,6 +184,8 @@ passed, 1 skipped).
 | 2026-12-04 | Windows, Node 24.18.0 | M1a phase 4: `npm run check`; 23 budget mutations | pass — 514 passed, 24 skipped (36 files); secret scan 117 files, no findings; 22 mutations caught, 1 equivalent |
 | 2026-12-04 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47281139715 on `d72b2b4` (M1a phase 4, PR #2, merged as `e22c3de`) | all steps passed on both — Ubuntu 537 passed, 1 skipped; Windows 514 passed, 24 skipped; secret scan 117 files, no findings |
 | 2026-12-05 | Windows, Node 24.18.0 | M1a phase 5: `npm run check`; full mutation script (38 mutants) | pass — 686 passed, 24 skipped (41 files); secret scan 127 files, no findings; 37 mutants killed, 1 equivalent. Fake servers only |
+| 2026-12-05 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47402745606 on `08afe80` (M1a phase 5, PR #4) | all steps passed on both — Ubuntu 709 passed, 1 skipped; Windows 686 passed, 24 skipped; secret scan 128 files, no findings |
+| 2026-12-05 | Windows, Node 24.18.0 | PR #4 review fix (SSE split CRLF across an empty chunk, +1 test) | pass — 687 passed, 24 skipped (41 files); secret scan 128 files, no findings |
 
 ## Environment findings (dev machine, 2026-11-20)
 

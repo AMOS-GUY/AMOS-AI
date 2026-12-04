@@ -45,6 +45,9 @@ export async function* sseData(
 
   for await (const bytes of chunks) {
     buffer += decoder.decode(bytes, { stream: true });
+    // An empty chunk (or one holding only part of a multi-byte character) decides nothing: keep
+    // waiting for the character after the CR, or a split CRLF would read as an extra blank line.
+    if (buffer === "") continue;
     if (pendingCr && buffer.startsWith("\n")) buffer = buffer.slice(1);
     pendingCr = false;
     for (;;) {

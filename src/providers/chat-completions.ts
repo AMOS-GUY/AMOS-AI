@@ -59,7 +59,7 @@ import { sseData } from "./sse.ts";
 
 /** Longest single SSE line accepted (protects against unbounded buffering). */
 export const MAX_SSE_LINE_BYTES = 1024 * 1024;
-/** Error bodies are read only up to this size, and only to find an error code. */
+/** Error bodies are parsed only up to this size, and only to find an error code. */
 const MAX_ERROR_BODY_CHARS = 64 * 1024;
 /** Retry-After values are passed on only within this range (seconds). */
 const MAX_RETRY_AFTER_SECONDS = 3_600;
@@ -435,7 +435,10 @@ class ChatCompletionsProvider implements ModelProvider {
     };
   }
 
-  /** An HTTP error as a PROVIDER error. Reads only a bounded body, and only for an error code. */
+  /**
+   * An HTTP error as a PROVIDER error. The body (bounded by the HttpClient's response cap) is
+   * parsed only when it is at most 64K characters, and only for an error code.
+   */
   async #httpFailure(res: HttpResponse): Promise<AmosError> {
     let code: string | undefined;
     try {
