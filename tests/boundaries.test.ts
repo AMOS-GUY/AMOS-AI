@@ -111,6 +111,44 @@ describe("single home for each sensitive capability", () => {
     ).toEqual([]);
   });
 
+  it("only the budget guard issues or revokes budget reservations (ADR-038)", () => {
+    expect(
+      offenders(
+        (f) => /\b(issueBudgetReservation|revokeBudgetReservation)\s*\(/.test(f.text),
+        ["src/budget/guard.ts", "src/core/budget-reservation.ts"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("only the egress gate consumes budget reservations (ADR-038)", () => {
+    expect(
+      offenders(
+        (f) => /\bconsumeBudgetReservation\s*\(/.test(f.text),
+        ["src/core/egress-gate.ts", "src/core/budget-reservation.ts"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("only the budget guard reserves, records or settles model requests (ADR-038)", () => {
+    expect(
+      offenders(
+        (f) => /\b(reserveCloudRequest|recordLocalRequest|settleRequest)\s*\(/.test(f.text),
+        ["src/budget/guard.ts", "src/storage/model-requests.ts"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("money and prices are never parsed as floating point", () => {
+    expect(
+      offenders(
+        (f) =>
+          (f.file.startsWith("src/budget/") || f.file.startsWith("src/config/")) &&
+          /\bparseFloat\s*\(/.test(f.text),
+        [],
+      ),
+    ).toEqual([]);
+  });
+
   it("only src/storage/ runs SQL statements", () => {
     expect(
       offenders(
