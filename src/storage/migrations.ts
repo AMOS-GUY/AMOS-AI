@@ -3,8 +3,8 @@ import type { Migration } from "./migrate.ts";
 /**
  * The AMOS schema, in order. Append only, and never edit a released entry: its `sha256` is checked
  * at every start. M0 created installation metadata; M1a phase 3 adds conversations, tasks,
- * messages and task events (ADR-037). Usage, budget, approval and audit tables arrive with the
- * phases that use them.
+ * messages and task events (ADR-037); M1a phase 4 adds model requests and the append-only budget
+ * ledger (migration 3, ADR-038). Approval and audit tables arrive with the phases that use them.
  *
  * Migration 2 notes:
  *  - ids are checked for their prefix, length and lowercase-hex body (src/core/ids.ts);

@@ -1,7 +1,7 @@
-# AMOS AI — Storage (M1a phase 3)
+# AMOS AI — Storage (M1a phases 3 and 4)
 
 How AMOS stores conversations and tasks, what the database guarantees, and how to recover from a
-bad upgrade. Decisions: [DECISIONS.md](DECISIONS.md) ADR-003, ADR-019, ADR-031 and **ADR-037**.
+bad upgrade. Decisions: [DECISIONS.md](DECISIONS.md) ADR-003, ADR-019, ADR-031, **ADR-037** and, for the budget tables, **ADR-038**.
 
 **Status (2026-12-04): implemented and verified on Windows, in CI and on the ThinkPad (`5e11cab`); not
 yet used by any command.** The daemon
@@ -21,21 +21,42 @@ Windows relies on your profile's permissions instead.
 
 ## What is stored
 
-| Table           | Holds                                                      | Rules the schema enforces                                                                                                                                                                |
-| --------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `conversations` | one row per conversation                                   | id format; UTC timestamp                                                                                                                                                                 |
-| `tasks`         | one row per user message that started model work (ADR-023) | one of the 7 statuses; `reason` is a short code, never free text                                                                                                                         |
-| `messages`      | user and assistant messages, each with a privacy label     | label is `public`/`personal`/`local_only` (never `secret`); at most 256 KiB; one user message per task; a message's task must belong to the same conversation; messages cannot be edited |
-| `task_events`   | every task status change, with time and reason code        | cannot be edited or deleted                                                                                                                                                              |
+| Table            | Holds                                                                              | Rules the schema enforces                                                                                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations`  | one row per conversation                                                           | id format; UTC timestamp                                                                                                                                                                 |
+| `tasks`          | one row per user message that started model work (ADR-023)                         | one of the 7 statuses; `reason` is a short code, never free text                                                                                                                         |
+| `messages`       | user and assistant messages, each with a privacy label                             | label is `public`/`personal`/`local_only` (never `secret`); at most 256 KiB; one user message per task; a message's task must belong to the same conversation; messages cannot be edited |
+| `task_events`    | every task status change, with time and reason code                                | cannot be edited or deleted                                                                                                                                                              |
+| `model_requests` | one row per model request, local or cloud (phase 4)                                | token counts within the limits; cloud rows carry a price snapshot and a reservation equal to the formula; local rows carry no money; a finished row is final; never deleted              |
+| `budget_ledger`  | cloud money only: one `reserve` and at most one `settle` row per request (phase 4) | append-only; each row must match its request; unverified settlements are 0; no rows for local requests                                                                                   |
 
 Not stored: API keys or any registered secret value (content containing one is refused), input
 refused as too large (ADR-034: the task is recorded as `failed` / `input_too_large`, the text is
-not), and anything about usage, budgets or approvals (later phases).
+not), message content in `model_requests` or the ledger (they hold counts, prices and amounts
+only), and approvals (M2).
 
 Assistant output is labelled with the most restrictive label of everything the model was given,
 so it is never less private than its input. When a stream is cancelled or fails, the text received
 so far is kept (marked incomplete) only if it passes the same checks as a complete answer. If AMOS
 crashes mid-stream, nothing partial is stored and the task becomes `interrupted` at the next start.
+
+## The budget ledger (phase 4)
+
+Every model request gets a `model_requests` row before it is sent. For a cloud request, the
+worst-case cost is reserved as a `budget_ledger` row in the **same transaction** that checks the
+task, UTC day and UTC month limits. Two processes can't both fit into the same remainder. Spent
+budget is simply the sum of the ledger rows, and an open reservation counts in full. When the
+request ends, one `settle` row adjusts the reservation to the provider-reported cost. If there are
+no reported counts it adds 0 (`unverified`), so the full reservation stays spent. Amounts are
+integer micro-USD. Details and the reasons: ADR-038.
+
+Restart recovery (`recoverAfterRestart`) marks requests whose process is gone as `interrupted`
+and `unverified`, and interrupts their tasks, all in one transaction. It leaves alone requests of
+the current process and of any process still running. Like everything here, nothing calls it yet:
+it is wired to startup with the phase 8 daemon and its single-instance lock.
+
+**Deleting `amos.db` or pointing `AMOS_DATA_DIR` at a new directory starts the budget from zero.**
+This is a known limitation. A spending limit in each provider's own console is the backstop.
 
 ## Guarantees and their limits
 

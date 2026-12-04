@@ -395,6 +395,7 @@ Rules (M1 implements them; none exists yet):
 
   AMOS can enforce only the first two. It reports budgets as "enforced on estimated/usage-reported
   costs", never as verified billing.
+
 - **Unknown price = no request.** A cloud model without a configured USD price and date is never
   called (this replaces rule 4's "treated as over budget", which now applies only to prices).
 - **Token limits on local models** bound CPU time and memory, and use the Ollama implementation's
@@ -766,3 +767,154 @@ events, deletion and retention, encryption, and any command or daemon that opens
 _Verified (2026-12-04):_ commit `5e11cab` passed CI run 47134344846 (ubuntu-24.04 417 passed,
 1 skipped; windows-latest 394 passed, 24 skipped) and owner-run `npm run check` on the ThinkPad
 (Mint 22.2, Node v24.22.3: 417 passed, 1 skipped).
+
+## ADR-038 Budget and usage engine (M1a phase 4) — adopted (2026-12-04)
+
+The owner authorised phase 4 on 2026-12-04 with default policies P1–P18 and four required
+defect fixes (D1–D4) from [PHASE4_DESIGN_REVIEW.md](PHASE4_DESIGN_REVIEW.md). This ADR records
+what was built. It implements ADR-029 (with C3), ADR-033, ADR-034 and ADR-035. **No cloud
+provider exists yet** (phase 5). The engine is tested with fake providers only, and no cloud
+request or spending has happened.
+
+**Money and prices**
+
+- **Units (P1).** Integer micro-USD (µUSD). Intermediate products use BigInt. A cost is rounded
+  **up** once, at the end: `ceil((in × priceIn + out × priceOut) / 10⁶)`. Floating point never
+  touches money, and `tests/boundaries.test.ts` refuses `parseFloat` in `src/budget/` and
+  `src/config/`.
+- **Prices (P2, P3).** Prices live only in `config.yaml` under `pricing:` as quoted decimal USD
+  strings per million tokens, with at most 6 decimals and at most $1000. Each carries
+  `effectiveFrom`, a real UTC date. AMOS uses the latest entry on or before the request's UTC date.
+  Duplicates, unknown providers, local providers and YAML numbers are refused. Prices never expire.
+  An unknown price blocks the request (`price_unknown`).
+- **Ceilings (P8, P18).** `budget.perTaskUsd`, `perDayUsd` and `perMonthUsd` default to $0.05,
+  $0.10 and $2.00. Config may **lower** them, but never raise them above those values. It must
+  also keep task ≤ day ≤ month. Environment variables cannot change them.
+  _This tightens ADR-029's "approved defaults, all configurable" to "configurable downwards". It
+  follows the owner's P8 instruction of 2026-12-04. If you want raising allowed (for example with a
+  warning), that needs a new decision. The check is one `superRefine` in `src/config/schema.ts`._
+
+**Requests**
+
+- **Output (P4, D2).** A request may ask for at most 1,500 output tokens. A larger request is
+  **refused** with `TOKEN_LIMIT` (the task fails `output_too_large`). It is never clamped, local or
+  cloud. A cloud reservation always covers the full 1,500.
+- **Input (P5, ADR-034/035).** `src/budget/tokens.ts` gives a provisional, dependency-free,
+  script-aware estimate (`ESTIMATOR_VERSION = 1`) with a 20% margin. The conservative value must be
+  ≤ 8,000, or the task fails `input_too_large` and nothing is trimmed. **The estimator makes no
+  accuracy claim.** It has not been calibrated against real tokenizers. Its rules:
+  - alphanumeric runs: digits count 1 each; letters count ⌈n/3⌉, or ⌈n/2⌉ in runs over 12;
+  - other ASCII characters count 1 each;
+  - CJK characters count 1 each;
+  - other non-ASCII characters count their UTF-8 byte length.
+- **Cloud opt-in (P9).** `cloud.enabled` defaults to `false`. Until you set it, every cloud
+  provider is disabled in the egress gate's policy, and the guard refuses cloud requests with
+  `cloud_disabled`. Local Ollama needs no opt-in, no price and no reservation.
+
+**The guard** (`src/budget/guard.ts`) is the only way to send a metered request. Its order:
+
+1. output limit;
+2. input limit;
+3. cloud opt-in;
+4. privacy precheck (the gate's own decision, with nothing booked yet);
+5. price;
+6. **atomic reservation**;
+7. a reservation token;
+8. the provider call, outside any transaction;
+9. settlement in `finally`.
+
+Refusals at steps 1–6 fail the task with a numbers-only `task_events` entry (P11). Nothing is
+reserved or sent.
+
+**D1: the reservation is an enforced boundary.** After step 6 commits, the guard issues an
+unforgeable, single-use `BudgetReservation` token for one provider (`src/core/budget-reservation.ts`,
+module-private WeakSet). `EgressGate.authorizeForProvider` refuses to clear a body for a **cloud**
+provider without a genuine, unused, unrevoked token for that provider. The transport sends only
+cleared bodies. So a future cloud provider that skips the guard, forgets `request.budget`, forges,
+copies, reuses or borrows a token cannot get a byte onto the network. `src/core/budget-reservation.test.ts`
+proves this with the real gate and `HttpClient` against a loopback server. The boundary test allows
+only the guard to issue and revoke tokens, and only the gate to consume them. Local providers need
+no token. Like the clearance, this stops mistakes and injected instructions, not deliberately
+malicious AMOS code.
+
+**Storage (migration 3, `model_requests_budget_ledger`)**
+
+- **`model_requests`.** One row per attempt, local or cloud. It records:
+  - the owner session (a UUID per process) and pid;
+  - the estimate and the token limits;
+  - a snapshot of the price used;
+  - the reservation;
+  - the outcome, the reported usage and the settled cost;
+  - any usage anomaly.
+
+  `CHECK` constraints and triggers enforce the rules in the database itself:
+  - the reservation must equal the formula;
+  - a local row carries no money;
+  - the settled cost must equal the reported usage at the snapshot price;
+  - a finished row is final;
+  - fixed columns never change;
+  - no row is ever deleted.
+
+- **`budget_ledger`.** Append-only, with `UNIQUE(request_id, kind)`: one `reserve` row and at most
+  one `settle` row per request. Committed spend is the sum of the ledger rows for the task, the UTC
+  day or the UTC month. Open reservations count in full. Triggers tie each row to its request:
+  - a `reserve` row must match an in-flight cloud request;
+  - a `settle` row must equal `settled − reserved` for reported usage, or 0 when unverified;
+  - local requests can have no ledger rows.
+
+**Settlement (P6, P15).**
+
+- Reported usage settles at the reserved price. A positive difference is an **overrun**: it is
+  logged and counts in full, so it blocks the next request that no longer fits.
+- In every other case the full reservation stays, marked `unverified`:
+  - no usage;
+  - only estimated usage;
+  - an error or timeout;
+  - a cancellation;
+  - a stream that stopped early or broke off.
+- Out-of-range counts (> 10⁹) are flagged `out_of_range` and kept unverified.
+- Output above the request's limit (`output_over_limit`) and input below a quarter of the raw
+  estimate (`input_below_estimate`) are flagged and logged, but settled as reported.
+- Settlement is a compare-and-set by the owning session, exactly once. If it fails, for example on
+  a full disk, the request stays in flight and fully charged, and the failure is logged.
+
+**Clock (P7, ADR-033).** If the clock is more than 5 minutes behind the newest ledger entry, every
+reservation is refused with `budget_clock`. Periods never reset because the clock moved. A forward
+jump that is later corrected therefore pauses cloud use until real time catches up. There is no
+override command in M1.
+
+**Recovery (P17, D3, D4).** `recoverAfterRestart` handles in-flight requests and running tasks in
+**one top-level transaction**, with no nesting.
+
+- It interrupts only requests whose owner process is gone:
+  - not its own session's requests;
+  - not those of a pid that `process.kill(pid, 0)` reports alive;
+  - nor the tasks those live requests belong to.
+- Each interrupted cloud request gets an `unverified` settle row of 0, so its reservation stays
+  charged.
+- **It is a primitive, not wired to startup.** Nothing opens the store until the phase 8 daemon. A
+  live-pid check cannot rule out pid reuse, so wiring it in waits for the phase 8 single-instance
+  lock.
+
+**Ollama (P13).** The client-side streaming stop now uses the shared estimator. It stops when the
+conservative estimate of the streamed text exceeds `maxOutputTokens`, as ADR-035/036 intended. This
+replaces the provisional 32-characters-per-token rule. Because the estimate is deliberately
+generous, a local answer can be cut off before the model's own `num_predict` limit. No money is
+involved.
+
+**Known limitations (accepted for M1):**
+
+- deleting the database, or pointing `AMOS_DATA_DIR` elsewhere, resets the budget (Q-12); the
+  provider console limit (ADR-029 rule 6) is the backstop;
+- the append-only triggers stop application code, not edits of the file by someone with your
+  account's access (as ADR-037);
+- estimates are uncalibrated;
+- the Windows CI and dev-PC results do not replace a ThinkPad run.
+
+**Phase 5 requirements for every cloud provider:**
+
+- pass `request.budget` to `authorizeForProvider`;
+- map the provider's total billed output, including reasoning tokens, into `outputTokens`, and
+  report usage only as `reported` when the provider returned it;
+- send `maxOutputTokens` in the provider's own parameter;
+- use the shared estimator for any client-side stop.

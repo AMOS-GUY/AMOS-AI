@@ -1,12 +1,14 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-04 (M1a phase 3 — storage foundation — complete: Windows, CI and ThinkPad verified; ADR-037)_
+_Last updated: 2026-12-04 (M1a phase 4 — budget and usage engine — implemented: Windows and CI verified, ThinkPad run pending; ADR-038)_
 
 ## Current phase
 
 **M1a phases 1 (provider foundation), 2 (Ollama provider) and 3 (storage foundation) are complete.
 Phase 3 (`5e11cab`) passed on Windows, in CI run 47134344846 (Ubuntu and Windows) and on the
-ThinkPad (owner-run, 417 passed, 1 skipped). Phases 4–10 have not started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
+ThinkPad (owner-run, 417 passed, 1 skipped). Phase 4 (budget and usage engine, ADR-038) is
+implemented and passes on Windows and in CI; your ThinkPad run is still needed. Phases 5–10 have not
+started.** Each needs your authorisation. Blueprint: [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md).
 
 Phase 1 added:
 
@@ -51,9 +53,26 @@ everyday description in [STORAGE.md](STORAGE.md)):
 - typed repositories that refuse known secrets, the `secret` label and messages over 256 KiB, and
   restart recovery (`running` → `interrupted`).
 
-Nothing opens the store yet: the daemon arrives in phase 8. Usage and budget tables are phase 4.
+Nothing opens the store yet: the daemon arrives in phase 8.
 The append-only triggers stop application code, not someone editing the file with your account's
 access; hash chaining stays in M6.
+
+Phase 4 added the budget and usage engine (ADR-038; details in
+[M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md#phase-4--budget-reservation-and-settlement-library)):
+
+- integer micro-USD money and dated prices from `config.yaml`;
+- UTC periods;
+- a provisional token estimator with the 20% margin;
+- `cloud.enabled` defaulting to `false`;
+- limits that config can lower but not raise;
+- migration 3 (`model_requests` and an append-only `budget_ledger`);
+- process-aware restart recovery, not wired to startup;
+- the metered-request guard.
+
+A cloud request body now needs a single-use budget reservation token at the egress gate, so no
+code path can send to the cloud without a committed reservation. Output above 1,500 tokens is
+refused, never clamped. Ollama's streaming stop now uses the shared estimator. **No cloud provider
+exists yet, nothing calls the guard yet, and no cloud request or spending has happened.**
 
 **Known Ollama limitation:** AMOS does not set `num_ctx`, so the context window is not enforced by
 the provider. The provisional `contextWindow` of 2,048 for `qwen2.5:7b` is unverified. No cloud
@@ -78,20 +97,20 @@ a GitHub sign-in. No ThinkPad run was reported at `6c1999d` itself; the later ow
 suite, which include those tests, passed at `ec67cdf` (344 passed, 1 skipped) and `5e11cab` (417
 passed, 1 skipped).
 
-| Milestone              | State                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                |
-| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                             |
-| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                           |
-| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                           |
-| M1 Core agent (CLI)    | **In progress** — phases 1–3 done (Ollama real laptop run 2026-12-03; storage verified on the ThinkPad 2026-12-04); phases 4–10 not started |
-| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                             |
-| M2 Tool execution      | Not started                                                                                                                                 |
-| M2.5 Laptop checkpoint | Not started                                                                                                                                 |
-| M3 Skills & MCP        | Not started                                                                                                                                 |
-| M4 Knowledge           | Not started                                                                                                                                 |
-| M5 Remote              | Not started                                                                                                                                 |
-| M6 Reliability         | Not started                                                                                                                                 |
+| Milestone              | State                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & plans   | v0.7; all M1 decisions approved (ADR-001, ADR-022–035); ADR-005 superseded; ADR-004 deferred; ADR-007/008 proposed (M2/M2.5)                                                            |
+| M0 Foundation          | Done — Windows + Ubuntu CI (`807d564`) + laptop                                                                                                                                         |
+| M0.1 Hardening         | Done — Windows + Ubuntu CI (`c7990ad`, `a8001a3`) + laptop (owner-reported 244/1)                                                                                                       |
+| M0.5 Audit             | Done — Windows + Ubuntu CI (`fbe88cf`, run 44813260562) + laptop (owner-reported)                                                                                                       |
+| M1 Core agent (CLI)    | **In progress** — phases 1–3 done (Ollama real laptop run 2026-12-03; storage verified on the ThinkPad 2026-12-04); phase 4 implemented (ThinkPad run pending); phases 5–10 not started |
+| GUI / web dashboard    | Deferred, unscheduled (ADR-022)                                                                                                                                                         |
+| M2 Tool execution      | Not started                                                                                                                                                                             |
+| M2.5 Laptop checkpoint | Not started                                                                                                                                                                             |
+| M3 Skills & MCP        | Not started                                                                                                                                                                             |
+| M4 Knowledge           | Not started                                                                                                                                                                             |
+| M5 Remote              | Not started                                                                                                                                                                             |
+| M6 Reliability         | Not started                                                                                                                                                                             |
 
 ## What exists
 
@@ -106,6 +125,7 @@ passed, 1 skipped).
 | Logging     | JSON logger, redaction, content omission, rotating file sink in a private directory                                                                                           | ✓ (POSIX modes: Ubuntu CI*)                                                                                                               |
 | Storage     | `node:sqlite` wrapper: private dir/files, symlink refusal, `temp_store=MEMORY`, transactions, migrations                                                                      | ✓ (POSIX modes: Ubuntu CI*)                                                                                                               |
 | CLI         | `amos doctor` (incl. directory privacy), `paths`, `config show`, `version`, per-command `--help`                                                                              | ✓ (POSIX doctor checks: Ubuntu CI*)                                                                                                       |
+| Budget      | phase 4: µUSD money, dated prices, UTC periods, estimator, guard, reservation token, migration 3 ledger, process-aware recovery (ADR-038)                                     | ✓ Windows + CI; multi-process tests; 23 mutation checks                                                                                   |
 | Boundaries  | static test: only `src/net` does networking, only `src/storage` uses SQLite, only doctor spawns processes                                                                     | ✓                                                                                                                                         |
 | CI          | ubuntu-24.04 + windows-latest, actions v7                                                                                                                                     | ✓ runs 44750582701 (`c7990ad`), 44788221582 (`a8001a3`), 44813260562 (`fbe88cf`), 46262421097 (`6c1999d`), 47134344846 (`5e11cab`) passed |
 
@@ -142,6 +162,9 @@ passed, 1 skipped).
 | 2026-12-04 | **Laptop** (owner-run): Mint 22.2, Node v24.22.3                | `npm run check` at `5e11cab` (M1a phase 3)                                                           | pass — 417 passed, 1 skipped (30 files); typecheck, lint (94 files), secret scan (100 files, no findings) and build passed    |
 | 2026-12-03 | GitHub Actions ubuntu-24.04 + windows-latest                    | CI run 47164567471 on `9b8be20` (phase 3 docs closure)                                               | all steps passed on both — Ubuntu 417 passed, 1 skipped; Windows 394 passed, 24 skipped                                       |
 
+| 2026-12-04 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47165590284 on `19b474f` (phase 3 docs) | **Windows failed**: `store.test.ts` "refuses a damaged database…" took 5,625 ms against the 5 s timeout (300 auto-commits); Ubuntu passed. Fixed in `5eb391b` (one transaction, ~19 ms) |
+| 2026-12-04 | Windows, Node 24.18.0 | M1a phase 4: `npm run check`; 23 budget mutations | pass — 514 passed, 24 skipped (36 files); secret scan 117 files, no findings; 22 mutations caught, 1 equivalent |
+
 ## Environment findings (dev machine, 2026-11-20)
 
 | Item          | Finding                                               | Consequence                                                                                   |
@@ -162,9 +185,20 @@ v24.22.3), 417 passed, 1 skipped — the same count as Ubuntu CI. See the verifi
 
 ## Open decisions for the owner
 
-No architecture decisions are open. Next: your review of the phase 4 (budget and usage) plan and
-your authorisation to start it. The implementation-level questions and the configuration needed
-before testing are listed in [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) and
+Phase 4 leaves these for you:
+
+1. **ThinkPad run:** `npm run check` at the merged phase 4 commit. Expected: the Ubuntu CI count.
+2. **P8:** confirm that the budget limits may only be lowered. ADR-038 records this as a
+   tightening of ADR-029's "all configurable". If you want raising allowed, that needs a new
+   decision.
+3. **Ollama early stop (P13):** the conservative estimator can end a local answer before
+   `num_predict`. Keep it (ADR-035 literal), or loosen it for local providers only.
+4. **Price staleness (Q-3)** and a **clock lock-out remedy (Q-7)**: there are none in M1 unless you
+   ask for them.
+5. **Authorisation for phase 5** (DeepSeek and Model Studio against fake servers only).
+
+Earlier phase 4 planning questions are resolved by ADR-038. The configuration needed before any
+cloud test (your dated prices, `cloud.enabled`) is listed in [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLAN.md) and
 [M1_LAUNCH_GATE.md](M1_LAUNCH_GATE.md).
 
 ## Known limitations
@@ -179,3 +213,8 @@ before testing are listed in [M1A_IMPLEMENTATION_PLAN.md](M1A_IMPLEMENTATION_PLA
 - Privacy directory paths are validated and stored only; resolution (`~`, symlinks, nesting) comes
   with the M2 path guard.
 - Windows: no POSIX permission checks (ACL-based); `amos doctor` notes it for secrets.env.
+- Budgets (ADR-038):
+  - deleting `amos.db` or changing `AMOS_DATA_DIR` resets them;
+  - the token estimator is uncalibrated;
+  - a corrected forward clock jump pauses cloud use until real time catches up;
+  - nothing calls the guard yet.
