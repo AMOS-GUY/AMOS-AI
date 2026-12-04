@@ -73,7 +73,7 @@ async function setup(
       offline: false,
     }),
     secrets: new SecretStore(
-      new Map([["TEST_API_KEY", "sk-test-guard-key-0000"]]),
+      new Map([["TEST_API_KEY", "fake-guard-key-0000"]]),
       {},
       redactor,
       true,

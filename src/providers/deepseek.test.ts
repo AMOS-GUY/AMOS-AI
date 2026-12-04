@@ -47,7 +47,7 @@ async function setup(handler: Parameters<typeof fakeChatServer>[0]) {
       offline: false,
     }),
     secrets: new SecretStore(
-      new Map([["DEEPSEEK_API_KEY", "sk-deepseek-test-key-000"]]),
+      new Map([["DEEPSEEK_API_KEY", "fake-deepseek-key-000"]]),
       {},
       redactor,
       true,

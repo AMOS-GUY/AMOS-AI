@@ -35,7 +35,7 @@ import type { ChatProviderDeps } from "./chat-completions.ts";
 import { createDeepSeekProvider } from "./deepseek.ts";
 import { createModelStudioProvider } from "./model-studio.ts";
 
-const KEY = "sk-test-0123456789abcdef0123456789abcdef";
+const KEY = "fake-key-0123456789abcdef0123456789abcdef";
 
 interface Variant {
   readonly kind: "deepseek" | "model-studio";
@@ -293,7 +293,7 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       const error = await failure(t.provider.complete(req()));
       expect(error).toMatchObject({ code: "PROVIDER", details: { kind, status } });
       expect(JSON.stringify({ m: error.message, d: error.details })).not.toMatch(
-        /Say hello|sk-test/,
+        /Say hello|fake-key-/,
       );
     });
 
@@ -594,7 +594,7 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       await t.provider.complete(req()).catch(() => undefined);
       const logged = JSON.stringify(t.sink.records);
       expect(t.sink.records.length).toBeGreaterThan(0);
-      expect(logged).not.toMatch(/Say hello|You are terse|secret answer|sk-test/);
+      expect(logged).not.toMatch(/Say hello|You are terse|secret answer|fake-key-/);
     });
   });
 

@@ -918,3 +918,103 @@ involved.
   report usage only as `reported` when the provider returned it;
 - send `maxOutputTokens` in the provider's own parameter;
 - use the shared estimator for any client-side stop.
+
+## ADR-039 Cloud providers: DeepSeek and Model Studio (M1a phase 5) — adopted (2026-12-05)
+
+The owner authorised phase 5 on 2026-12-05 in the autonomous mission brief. The brief allowed
+**fake servers only**: no real DeepSeek or Alibaba request, no real key, no spending and no paid
+inference. This ADR records what was built. **Every provider behaviour below comes from public
+documentation and is verified only against local fake servers.** Phase 6 (a real, budgeted call)
+must confirm it.
+
+**Shape.** One engine, `src/providers/chat-completions.ts`, holds what both documented
+chat-completions APIs share: `POST {baseUrl}/chat/completions`, `GET {baseUrl}/models` and SSE
+streaming (`src/providers/sse.ts`). Each provider supplies a frozen **dialect** with two
+functions. `errorKind(status, code)` maps an HTTP status and an allow-listed error code to a
+`ProviderErrorKind`. `finishReason(reason)` maps the provider's finish reason to `stop`, `length`,
+`content_filter`, an error kind, or "unknown". This keeps ADR-027: neither provider is treated as a
+generic "OpenAI-compatible" endpoint.
+
+- `src/providers/deepseek.ts`: 402 means `quota`; `insufficient_system_resource` means
+  `unavailable`.
+- `src/providers/model-studio.ts`: error codes are checked before the status:
+  - `data_inspection_failed` → `content_filter`;
+  - `Arrearage` / `insufficient_quota` → `quota`;
+  - `InvalidApiKey` → `auth`.
+
+  `baseUrl` includes the region-specific `/compatible-mode/v1` path.
+
+**Construction** refuses (with `CONFIG_INVALID`, or `SECRET_MISSING` for an absent key):
+
+- a non-cloud `location`;
+- credentials, a query or a fragment in the URL;
+- plain `http` except to loopback (for fake servers);
+- a missing `apiKeyEnv`.
+
+**Request path** (in order):
+
+1. request validation;
+2. the output limit;
+3. reading the key (must be 8–512 printable ASCII characters). A missing or malformed key fails
+   **before** the gate, so it never consumes the reservation;
+4. `EgressGate.authorizeForProvider` with `request.budget`, which spends the single-use reservation
+   token (ADR-038 D1) and applies privacy classification, `local_only` refusal and the secret scan;
+5. one HTTP request through the shared `HttpClient` (timeouts, cancellation, offline mode, no
+   redirects, response-size cap).
+
+The body is `{model, messages, max_tokens, stream}`, plus `stream_options.include_usage` when
+streaming. The key goes only in the `Authorization` header.
+
+**Decisions inside the brief's limits:**
+
+- **No retries in providers.** A retry would need a second reservation, so it belongs to the
+  phase 7 router. A bounded `Retry-After` (0–3,600 whole seconds) is passed on in the error's
+  details. The circuit breaker is also deferred to phase 7. There is no fallback and no provider
+  switching.
+- **Sanitised errors.** An error message contains only the provider name, the HTTP status and the
+  error kind. Provider text is never copied: a server can echo the prompt or the key. Error bodies
+  are read only up to 64K characters, and only to find an error code.
+- **Usage.** Usage is `reported` only when `prompt_tokens` and `completion_tokens` are both
+  non-negative safe integers. Otherwise it is `unavailable`, and the full reservation is kept
+  (ADR-038). `completion_tokens` is assumed to include reasoning tokens. Prompt-cache discounts are
+  ignored, which can only over-charge.
+- **Over-limit output.** If a provider reports more output than `max_tokens`, the request fails
+  but still carries the reported usage, in the error's `details.usage` or the stream's usage event.
+  `BudgetGuard` settles it (`src/budget/guard.ts`, `reportedUsageOf`), so the real cost and the
+  `output_over_limit` anomaly are booked, not hidden behind the reservation.
+- **Reasoning text** (`reasoning_content`) is never returned to the caller. It counts toward the
+  client-side output stop, because it is billed as output. The stream stops when the chunk count,
+  or the conservative estimate of answer plus reasoning text, exceeds `max_tokens`. After a
+  client-side stop, usage is `unavailable`, so the full reservation is kept.
+- **Strict stream completion.** A stream must end with `[DONE]` after a finish reason:
+  - no `[DONE]` → `network` error;
+  - an unknown or missing finish reason → `server` error;
+  - a malformed chunk or an in-stream error object → error.
+
+  A usage event always comes first, so settlement sees whatever usage arrived.
+
+- **`health()`** contacts the provider only when the gate's policy enables it, that is, with
+  `cloud.enabled: true` and a key set. It sends no user data (`GET /models`).
+- **Boundary rule.** `tests/boundaries.test.ts` allows `.authorizeForProvider(` only in
+  `src/providers/ollama.ts` and `src/providers/chat-completions.ts`. A future provider must go
+  through a reviewed engine.
+
+**Not wired.** Nothing in AMOS constructs these providers yet. The router (phase 7) will, and a
+cloud provider will still receive nothing unless `cloud.enabled` is true and the budget has room.
+
+**Unverified assumptions, for phase 6:**
+
+- the exact error codes and statuses;
+- that `max_tokens` bounds reasoning output (ADR-035 residual risk);
+- that `stream_options.include_usage` yields a final usage chunk;
+- whether Qwen3 models need `enable_thinking` (AMOS sends none);
+- that `completion_tokens` includes reasoning tokens.
+
+**Deferred:**
+
+- **Releasing a reservation whose token was never spent.** This happens, for example, if the gate
+  refuses after the reservation. Today such a reservation is kept, which is the safe direction.
+  Releasing it needs a new settlement basis (migration 4).
+- retries and the circuit breaker (phase 7);
+- real-API confirmation (phase 6);
+- tools and structured output (later milestones).

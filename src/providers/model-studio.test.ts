@@ -47,7 +47,7 @@ async function setup(handler: Parameters<typeof fakeChatServer>[0]) {
       offline: false,
     }),
     secrets: new SecretStore(
-      new Map([["DASHSCOPE_API_KEY", "sk-dashscope-test-key-0"]]),
+      new Map([["DASHSCOPE_API_KEY", "fake-dashscope-key-0"]]),
       {},
       redactor,
       true,
