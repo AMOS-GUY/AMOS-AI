@@ -1,5 +1,7 @@
 /** M0.1 regression tests: configuration rejects unsafe privacy, provider and timeout settings. */
+
 import { describe, expect, it } from "vitest";
+import { issueBudgetReservation } from "../core/budget-reservation.ts";
 import { AmosError } from "../core/errors.ts";
 import { validateConfig } from "./load.ts";
 import { createEgressGate, providerPolicies } from "./providers.ts";
@@ -126,6 +128,7 @@ describe("F3 — provider privacy policy", () => {
           },
           paused: { ...cloud, enabled: false },
         },
+        cloud: { enabled: true },
       },
       "t",
     );
@@ -157,11 +160,47 @@ describe("F3 — provider privacy policy", () => {
     expect(() =>
       gate.authorizeForProvider("strict", [{ label: "personal", content: "x" }], build),
     ).toThrow(AmosError);
+    const budget = issueBudgetReservation({
+      requestId: "req_test",
+      taskId: "task_test",
+      providerId: "trusted",
+      model: "m",
+      reservedMicroUsd: 1,
+    });
     expect(
-      gate.authorizeForProvider("trusted", [{ label: "personal", content: "x" }], build).origin,
+      gate.authorizeForProvider("trusted", [{ label: "personal", content: "x" }], build, budget)
+        .origin,
     ).toBe("https://trusted.example:8443");
     expect(() =>
       gate.authorizeForProvider("paused", [{ label: "public", content: "x" }], build),
+    ).toThrow(/disabled/);
+  });
+
+  it("keeps every cloud provider disabled until cloud.enabled is true (ADR-029 rule 1)", () => {
+    const providers = {
+      strict: cloud,
+      ollama: {
+        kind: "ollama",
+        location: "local",
+        privacy: { allowPersonalData: true },
+      },
+    };
+    const off = providerPolicies(validateConfig({ providers }, "t"));
+    expect(off.map((p) => [p.providerId, p.enabled])).toEqual([
+      ["strict", false],
+      ["ollama", true],
+    ]);
+    const on = providerPolicies(validateConfig({ providers, cloud: { enabled: true } }, "t"));
+    expect(on.map((p) => [p.providerId, p.enabled])).toEqual([
+      ["strict", true],
+      ["ollama", true],
+    ]);
+    expect(() =>
+      createEgressGate(validateConfig({ providers }, "t")).authorizeForProvider(
+        "strict",
+        [{ label: "public", content: "x" }],
+        (c) => c,
+      ),
     ).toThrow(/disabled/);
   });
 

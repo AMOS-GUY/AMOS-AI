@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { parseUsd, USD_DECIMAL_PATTERN } from "../budget/money.ts";
+import { isCalendarDate } from "../budget/periods.ts";
+import { MAX_PRICE_MICRO_USD_PER_MTOK } from "../budget/pricing.ts";
+import { APPROVED_BUDGET_CEILINGS_MICRO_USD } from "../core/limits.ts";
 import { isLoopbackHost } from "../core/loopback.ts";
 import {
   CLOUD_ONLY_PROVIDER_KINDS,
@@ -239,6 +243,85 @@ const providerSchema = z
     baseUrl: provider.baseUrl ?? OLLAMA_DEFAULT_BASE_URL,
   }));
 
+/**
+ * Money in config is a quoted decimal string ("0.05"), never a YAML number: YAML would turn 0.05
+ * into a binary float (ADR-038 P1). The pattern allows at most six decimals.
+ */
+const usdString = (what: string) =>
+  z
+    .string({ error: () => `${what} must be a quoted decimal string such as "0.05"` })
+    .regex(
+      USD_DECIMAL_PATTERN,
+      `${what} must be a quoted decimal USD string with at most 6 decimals, e.g. "0.05"`,
+    );
+
+/** Cloud opt-in (ADR-029 rule 1): off unless the owner turns it on. */
+const cloudSchema = z
+  .object({
+    /** false (default): no cloud provider can receive anything, whatever providers.* says. */
+    enabled: z.boolean().default(false),
+  })
+  .strict();
+
+/**
+ * Cumulative cloud spending limits in USD (ADR-029 C3, ADR-033 UTC periods). Defaults are the
+ * approved ceilings; lower values are allowed, higher ones are refused (ADR-038 P8).
+ */
+const budgetSchema = z
+  .object({
+    perTaskUsd: usdString("budget.perTaskUsd").default("0.05"),
+    perDayUsd: usdString("budget.perDayUsd").default("0.10"),
+    perMonthUsd: usdString("budget.perMonthUsd").default("2.00"),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    const task = parseUsd(b.perTaskUsd);
+    const day = parseUsd(b.perDayUsd);
+    const month = parseUsd(b.perMonthUsd);
+    const ceilings: [keyof typeof b, number, number, string][] = [
+      ["perTaskUsd", task, APPROVED_BUDGET_CEILINGS_MICRO_USD.task, "0.05"],
+      ["perDayUsd", day, APPROVED_BUDGET_CEILINGS_MICRO_USD.day, "0.10"],
+      ["perMonthUsd", month, APPROVED_BUDGET_CEILINGS_MICRO_USD.month, "2.00"],
+    ];
+    for (const [key, value, ceiling, text] of ceilings) {
+      if (value > ceiling) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `cannot exceed the approved ceiling of $${text}; raising it needs an owner decision (ADR-029, ADR-038)`,
+        });
+      }
+    }
+    if (task > day) {
+      ctx.addIssue({ code: "custom", path: ["perTaskUsd"], message: "cannot exceed perDayUsd" });
+    }
+    if (day > month) {
+      ctx.addIssue({ code: "custom", path: ["perDayUsd"], message: "cannot exceed perMonthUsd" });
+    }
+  });
+
+const priceUsd = (what: string) =>
+  usdString(what).refine((v) => parseUsd(v) <= MAX_PRICE_MICRO_USD_PER_MTOK, {
+    message: `${what} cannot exceed $1000 per million tokens`,
+  });
+
+/**
+ * Owner-entered USD prices per million tokens, each with the UTC date it applies from (ADR-029
+ * rule 5). Several dated entries per model keep history; the latest one on or before a request's
+ * UTC date is used. A cloud model without an applicable entry is never called.
+ */
+const priceEntrySchema = z
+  .object({
+    provider: z.string().regex(/^[a-z][a-z0-9-]*$/, "provider ids are lowercase-kebab"),
+    model: z.string().min(1).max(256),
+    inputUsdPerMillionTokens: priceUsd("inputUsdPerMillionTokens"),
+    outputUsdPerMillionTokens: priceUsd("outputUsdPerMillionTokens"),
+    effectiveFrom: z
+      .string({ error: () => 'effectiveFrom must be a date such as "2026-12-01"' })
+      .refine(isCalendarDate, "effectiveFrom must be a real date written YYYY-MM-DD"),
+  })
+  .strict();
+
 /** Where AMOS looks for Ollama when the config does not say (loopback only). */
 export const OLLAMA_DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 
@@ -254,8 +337,39 @@ export const configSchema = z
         providerSchema,
       )
       .default({}),
+    cloud: cloudSchema.prefault({}),
+    budget: budgetSchema.prefault({}),
+    pricing: z.array(priceEntrySchema).default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((config, ctx) => {
+    const seen = new Set<string>();
+    config.pricing.forEach((entry, index) => {
+      const provider = config.providers[entry.provider];
+      if (provider === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["pricing", index, "provider"],
+          message: `names no configured provider ("${entry.provider}")`,
+        });
+      } else if (provider.location !== "cloud") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["pricing", index, "provider"],
+          message: "local providers have no price; prices apply to cloud providers only",
+        });
+      }
+      const key = JSON.stringify([entry.provider, entry.model, entry.effectiveFrom]);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["pricing", index],
+          message: "duplicates another entry for the same provider, model and effectiveFrom",
+        });
+      }
+      seen.add(key);
+    });
+  });
 
 export type AmosConfig = z.infer<typeof configSchema>;
 export type ProviderConfig = AmosConfig["providers"][string];

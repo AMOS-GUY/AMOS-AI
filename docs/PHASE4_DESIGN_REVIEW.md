@@ -884,9 +884,8 @@ by independent arithmetic and SQLite simulation. Before writing code, the plan s
 | `sim.mjs` + `worker.mjs` | constraints, boundaries, periods, clock, interleaving, busy, seeded random (seed 20261204), 8-process race, crash and recovery | 38/38 passed; the mutation overspent (detected) |
 | `estimator.mjs`          | proposed heuristic against the UTF-8 byte bound                                                                                | informational; **not** an accuracy measurement  |
 
-Scratch directory:
-`C:\Users\HP\AppData\Local\Temp\claude\d28a19d488583c24\218399dc-8fad-4638-ab7d-ac96ce304392\scratchpad\p4\`.
-It may be removed by a reboot.
+The scripts lived in a temporary session directory on the development PC, outside the
+repository, and were not committed. Phase 4's real test suite (ADR-038) supersedes them.
 
 **Phase 4 is not implemented. No source, test, configuration, schema, dependency or ADR was changed.
 No provider was called, and nothing was committed or pushed.**

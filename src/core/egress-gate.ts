@@ -1,3 +1,4 @@
+import { consumeBudgetReservation } from "./budget-reservation.ts";
 import { AmosError } from "./errors.ts";
 import {
   combineLabels,
@@ -21,6 +22,10 @@ import {
  *  - Clearances are registered in a module-private WeakSet. A copied or hand-built object is not a
  *    clearance. The HTTP transport (src/net/http.ts) only sends request bodies that carry a genuine
  *    clearance whose origin matches the request URL.
+ *
+ * Budget (ADR-038): for a `cloud` provider the gate also requires a genuine, unused budget
+ * reservation (src/core/budget-reservation.ts) and spends it when it issues the clearance. A cloud
+ * body therefore cannot exist without a committed worst-case reservation. Local providers need none.
  *
  * What it cannot prevent: code inside AMOS that deliberately smuggles data into the body through
  * the `build` callback's closure. The contract — build the body only from `contents` — is enforced
@@ -99,7 +104,62 @@ export class EgressGate {
     providerId: string,
     items: readonly LabeledData[],
     build: (contents: readonly unknown[]) => unknown,
+    budget?: unknown,
   ): EgressClearance {
+    const { policy, label } = this.#decide(providerId, items);
+    const contents = Object.freeze(items.map((i) => i.content));
+    let body: string | undefined;
+    try {
+      body = JSON.stringify(build(contents));
+    } catch (error) {
+      throw new AmosError(
+        "PRIVACY_VIOLATION",
+        "The request body could not be serialised as JSON.",
+        {
+          cause: error,
+        },
+      );
+    }
+    if (typeof body !== "string") {
+      throw new AmosError("PRIVACY_VIOLATION", "The request body could not be serialised as JSON.");
+    }
+    if (this.#containsSecret(body)) {
+      // The message names no value: the whole point is not to repeat the secret anywhere.
+      throw new AmosError("PRIVACY_VIOLATION", "The outbound data contains a known secret value.", {
+        details: { providerId },
+        hint: "Remove the secret from the data. Secrets are never sent, whatever their label.",
+      });
+    }
+    // Last check before a clearance exists: a cloud body needs a committed budget reservation.
+    if (policy.location === "cloud") consumeBudgetReservation(budget, policy.providerId);
+    const clearance: EgressClearance = Object.freeze({
+      providerId: policy.providerId,
+      origin: policy.origin,
+      label,
+      body,
+      contentType: "application/json",
+    });
+    issued.add(clearance);
+    return clearance;
+  }
+
+  /**
+   * The privacy decision alone, without building a body or spending a reservation. The budget
+   * guard calls it before reserving, so a privacy refusal never books money (ADR-038).
+   *
+   * @throws AmosError PRIVACY_VIOLATION exactly when authorizeForProvider would for these items.
+   */
+  precheck(providerId: string, labels: readonly unknown[]): PrivacyLabel {
+    return this.#decide(
+      providerId,
+      labels.map((label) => ({ label, content: null }) as LabeledData),
+    ).label;
+  }
+
+  #decide(
+    providerId: string,
+    items: readonly LabeledData[],
+  ): { policy: ProviderPolicy; label: PrivacyLabel } {
     const policy = this.#providers.get(providerId);
     if (!policy) {
       throw new AmosError(
@@ -141,38 +201,7 @@ export class EgressGate {
             : "Set privacy.allowPersonalData: true for this provider only if you accept it receiving your data.",
       });
     }
-    const contents = Object.freeze(items.map((i) => i.content));
-    let body: string | undefined;
-    try {
-      body = JSON.stringify(build(contents));
-    } catch (error) {
-      throw new AmosError(
-        "PRIVACY_VIOLATION",
-        "The request body could not be serialised as JSON.",
-        {
-          cause: error,
-        },
-      );
-    }
-    if (typeof body !== "string") {
-      throw new AmosError("PRIVACY_VIOLATION", "The request body could not be serialised as JSON.");
-    }
-    if (this.#containsSecret(body)) {
-      // The message names no value: the whole point is not to repeat the secret anywhere.
-      throw new AmosError("PRIVACY_VIOLATION", "The outbound data contains a known secret value.", {
-        details: { providerId },
-        hint: "Remove the secret from the data. Secrets are never sent, whatever their label.",
-      });
-    }
-    const clearance: EgressClearance = Object.freeze({
-      providerId: policy.providerId,
-      origin: policy.origin,
-      label,
-      body,
-      contentType: "application/json",
-    });
-    issued.add(clearance);
-    return clearance;
+    return { policy, label };
   }
 }
 

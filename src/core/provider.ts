@@ -1,5 +1,7 @@
 import { z } from "zod";
+import type { BudgetReservation } from "./budget-reservation.ts";
 import { AmosError } from "./errors.ts";
+import { MAX_OUTPUT_TOKENS_PER_REQUEST } from "./limits.ts";
 import { type PrivacyLabel, parsePrivacyLabel } from "./privacy.ts";
 
 /**
@@ -140,11 +142,18 @@ export interface ProviderRequest {
   readonly messages: readonly ProviderMessage[];
   /**
    * Explicit, required output limit for this request, passed to the provider in its own
-   * parameter. The M1 policy ceiling (1,500 per request, ADR-029/035) is enforced by the caller;
-   * a provider must never send a request without a limit.
+   * parameter. At most MAX_OUTPUT_TOKENS_PER_REQUEST (1,500, ADR-029/035): a larger value is
+   * refused by `assertValidProviderRequest`, never clamped (ADR-038).
    */
   readonly maxOutputTokens: number;
   readonly signal: AbortSignal;
+  /**
+   * The budget reservation for this request, issued by the budget guard (src/budget/guard.ts)
+   * after it reserved the worst-case cost. Required for cloud providers: the egress gate refuses
+   * to clear a body for a cloud provider without a genuine, unused reservation (ADR-038, D1).
+   * Local providers ignore it.
+   */
+  readonly budget?: BudgetReservation;
 }
 
 /** Validate a request's shape before any provider sees it. Throws on anything malformed. */
@@ -164,6 +173,16 @@ export function assertValidProviderRequest(request: ProviderRequest): void {
   }
   if (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens <= 0) {
     fail("maxOutputTokens must be a positive integer");
+  }
+  if (request.maxOutputTokens > MAX_OUTPUT_TOKENS_PER_REQUEST) {
+    throw new AmosError(
+      "TOKEN_LIMIT",
+      `A model request may ask for at most ${MAX_OUTPUT_TOKENS_PER_REQUEST} output tokens (requested ${request.maxOutputTokens}).`,
+      {
+        details: { requested: request.maxOutputTokens, limit: MAX_OUTPUT_TOKENS_PER_REQUEST },
+        hint: "The output limit is an approved per-request ceiling (ADR-029); it is never raised or clamped.",
+      },
+    );
   }
   if (!(request.signal instanceof AbortSignal)) fail("an AbortSignal is required");
 }
