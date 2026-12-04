@@ -15,6 +15,8 @@ export const ID_PREFIXES = {
   conversation: "conv",
   approval: "appr",
   message: "msg",
+  /** One model request (local or cloud), the unit of budget accounting (ADR-038). */
+  request: "req",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -23,6 +25,7 @@ export type TaskId = Id<"task">;
 export type ConversationId = Id<"conversation">;
 export type ApprovalId = Id<"approval">;
 export type MessageId = Id<"message">;
+export type RequestId = Id<"request">;
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 

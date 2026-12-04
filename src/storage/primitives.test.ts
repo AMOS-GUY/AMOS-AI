@@ -177,7 +177,10 @@ describe("integrity check", () => {
     const db = openDatabase(file);
     db.exec("CREATE TABLE t (body TEXT NOT NULL) STRICT");
     const insert = db.prepare("INSERT INTO t VALUES (?)");
-    for (let i = 0; i < 200; i++) insert.run("x".repeat(200));
+    // One commit (one disk sync) instead of 200; see store.test.ts.
+    transaction(db, () => {
+      for (let i = 0; i < 200; i++) insert.run("x".repeat(200));
+    });
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     db.close();
     // Overwrite a table page (not the header page) with garbage.

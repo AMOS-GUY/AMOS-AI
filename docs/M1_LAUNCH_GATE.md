@@ -85,7 +85,7 @@ Configuration needed before _testing_ (not before coding):
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First persisted user data               | S1 (met in CI); labels stored with every message (ADR-028); a `secure_delete` decision (made: whole database, ADR-037); refused input is never stored (ADR-034)                                                         |
 | Provider implementations                | Follow the SEC-07 rules: bodies only from declared `contents`, no data in URLs, API key only in `Authorization` via `SecretStore.require`. Establish each provider's real behaviour first (ADR-027 "not verified" list) |
-| Budget enforcement                      | ADR-033 (UTC periods) and ADR-035 (20% margin); prices configured; cloud opt-in defaulting to off; atomic reservation in SQLite                                                                                         |
+| Budget enforcement                      | ADR-033 (UTC periods) and ADR-035 (20% margin); prices configured; cloud opt-in defaulting to off; atomic reservation in SQLite. _Engine built in phase 4 (ADR-038); still needed: your dated prices in `config.yaml`_  |
 | Cloud fallback                          | Off by default; never local → cloud without explicit configuration                                                                                                                                                      |
 | `amosd` and local API                   | ADR-030 and ADR-032 constraints: bind `127.0.0.1` only, token `0600` with defined lifecycle, constant-time compare, `Host`/`Origin` rejection, limits, single-instance lock, no fallback                                |
 | Any tool other than the in-memory no-op | The M2 policy engine; until then the tool registry refuses effectful tools in code                                                                                                                                      |
@@ -126,9 +126,16 @@ dependencies, tests, security gates and acceptance criteria:
 - **IPC:** loopback TCP is reachable by every local user and process, so only the token protects it
   (ADR-032), and no peer-credential check is possible without a native addon (ADR-030).
 - **Budget estimates:** a cap can be overshot by at most one request's estimation error if a
-  provider reports more tokens than the 20% margin covered (ADR-035).
+  provider reports more tokens than the 20% margin covered (ADR-035). The phase 4 estimator is
+  provisional and uncalibrated (ADR-038), so this bound is not yet measured.
+- **Budget reset:** deleting `amos.db` or changing `AMOS_DATA_DIR` starts the budget from zero
+  (ADR-038, accepted for M1).
 
 ## M1 acceptance criteria
+
+_Phase 4 (ADR-038) meets the budget, token-limit and oversized-input criteria **at library level**,
+with fake providers and real SQLite, in multi-process tests. The boxes stay open until the agent
+loop and daemon use the guard end-to-end and a cloud provider exists (phases 5–8)._
 
 - [ ] **Local:** chat streams end-to-end from Ollama via `amos chat` → `amosd`, including in offline
       mode (manual, recorded).

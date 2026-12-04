@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { estimateTextTokens, withSafetyMargin } from "../budget/tokens.ts";
 import type { ProviderConfig } from "../config/schema.ts";
 import type { EgressGate } from "../core/egress-gate.ts";
 import { AmosError, isAmosError } from "../core/errors.ts";
@@ -38,13 +39,14 @@ import type { HttpClient, HttpResponse } from "../net/http.ts";
  *    contextWindow. Phase 2 does not enforce the context window.
  */
 
-/**
- * Safety stop for streams whose server ignores `num_predict`: Ollama sends roughly one generated
- * token per streamed chunk (documented behaviour, unverified), so more chunks than the limit — or
- * an implausible amount of text — ends the stream with `length`. Replaced by the phase 4 token
- * estimator for exact accounting.
+/*
+ * Client-side output stop (ADR-035, ADR-038 P13): if the server ignores `num_predict`, AMOS ends
+ * the stream with `length` once either (a) more text chunks than the limit arrived (Ollama sends
+ * about one generated token per chunk) or (b) the conservative (+20%) estimate of the streamed
+ * text exceeds the limit, using the shared phase 4 estimator. It replaced the provisional
+ * 32-characters-per-token rule of ADR-036. The estimator over-counts on purpose, so a long answer
+ * can be stopped before the server's own limit; that is the approved, conservative direction.
  */
-const MAX_CHARS_PER_TOKEN = 32;
 /** Longest single NDJSON line accepted from the stream (protects against unbounded buffering). */
 const MAX_LINE_BYTES = 1024 * 1024;
 
@@ -174,7 +176,7 @@ class OllamaProvider implements ModelProvider {
       const decoder = new TextDecoder();
       let buffer = "";
       let chunks = 0;
-      let chars = 0;
+      let streamed = "";
       for await (const bytes of res.chunks()) {
         buffer += decoder.decode(bytes, { stream: true });
         for (;;) {
@@ -197,10 +199,10 @@ class OllamaProvider implements ModelProvider {
           const piece = chunk.data.message?.content ?? "";
           if (piece !== "") {
             chunks++;
-            chars += piece.length;
+            streamed += piece;
             if (
               chunks > request.maxOutputTokens ||
-              chars > request.maxOutputTokens * MAX_CHARS_PER_TOKEN
+              withSafetyMargin(estimateTextTokens(streamed)) > request.maxOutputTokens
             ) {
               this.#log("warn", request.model, "stream", started, { outcome: "output_limit_stop" });
               yield { type: "usage", usage: { origin: "unavailable" } };

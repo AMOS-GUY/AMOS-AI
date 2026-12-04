@@ -158,7 +158,7 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 >   never-overwritten snapshot → migrate; any snapshot failure aborts the migration.
 > - **3f** boundary tests: no interpolated SQL, no extension loading, SQL only in `src/storage/`.
 >
-> **Not implemented (by decision):** usage and budget tables (phase 4), approvals (M2), deletion
+> **Not implemented (by decision):** usage and budget tables (phase 4, since added: ADR-038), approvals (M2), deletion
 > and retention, encryption, and any CLI or daemon wiring: nothing opens the store yet.
 >
 > **Open:** none from the plan row below; `secure_delete` scope and stream batching are closed by
@@ -177,6 +177,114 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 | **Open**          | `secure_delete` scope (recommended: content tables); short transactions with batched stream writes, given the synchronous `node:sqlite` API                                                     |
 
 ## Phase 4 — Budget reservation and settlement library
+
+> **Implemented (2026-12-04), ADR-038, branch `feat/m1a-phase4-budget`.** It was built under the
+> owner's phase 4 authorisation with default policies P1–P18, and it fixes defects D1–D4 of
+> [PHASE4_DESIGN_REVIEW.md](PHASE4_DESIGN_REVIEW.md). Verified on Windows (dev PC, Node 24.18.0):
+> `npm run check` passes with 514 passed and 24 skipped (36 files), and the secret scan of 117 files
+> found nothing. CI results are recorded in [STATUS.md](STATUS.md). **There is no ThinkPad run
+> yet.** No cloud provider exists, and no cloud request or spending has happened.
+>
+> - **4a money and prices** (`src/budget/money.ts`, `pricing.ts`, `periods.ts`):
+>   - integer µUSD with BigInt intermediates and one round-up;
+>   - quoted decimal USD strings, never floats;
+>   - dated prices: the latest on or before the request's UTC date;
+>   - UTC day and month keys.
+> - **4b config** (`src/config/schema.ts`, `providers.ts`, `config/config.example.yaml`):
+>   - `cloud.enabled` defaults to `false`, and every cloud provider is disabled until it is set;
+>   - `budget` limits that can be lowered but never raised above $0.05, $0.10 and $2.00, with
+>     task ≤ day ≤ month;
+>   - a `pricing:` list, empty by default.
+> - **4c storage** (migration 3; `src/storage/model-requests.ts`):
+>   - `model_requests` and the append-only `budget_ledger`, with CHECKs and triggers that tie
+>     every amount to its formula;
+>   - atomic reservation against task, day and month;
+>   - settlement by compare-and-set by the owning session;
+>   - clock-anomaly refusal;
+>   - numbers-only refusal events.
+> - **4d recovery** (`src/storage/recovery.ts`): one top-level transaction that interrupts only
+>   requests whose process is gone, and their tasks. It is **not wired to startup** until the
+>   phase 8 single-instance lock.
+> - **4e guard** (`src/budget/guard.ts`, `src/core/budget-reservation.ts`, `src/core/egress-gate.ts`):
+>   - the full lifecycle;
+>   - output above 1,500 is refused, never clamped;
+>   - the input estimate (`src/budget/tokens.ts`, provisional) is checked against 8,000 with a 20%
+>     margin;
+>   - a single-use reservation token that the gate requires for every cloud body.
+> - **4f Ollama:** the client-side streaming stop uses the shared estimator (P13, ADR-035/036).
+>
+> **Tests (new):**
+>
+> - `src/budget/primitives.test.ts`: arithmetic, the float trap, 20,000 seeded never-undercharge
+>   cases, UTC periods under four `TZ` values in child processes, price selection, and the
+>   estimator.
+> - `src/config/budget-config.test.ts`.
+> - `src/storage/budget-ledger.test.ts`: the database's own checks, exact µUSD boundaries, midnight
+>   and month crossings, settlement, overruns, the clock, and atomic recovery.
+> - `src/budget/guard.test.ts`: every refusal before money or bytes, and every settlement outcome,
+>   including streams.
+> - `src/core/budget-reservation.test.ts`: the real gate and `HttpClient` against a loopback
+>   server. Nothing arrives without a genuine, unused token for that provider.
+> - `tests/budget-concurrency.test.ts`:
+>   - a busy lock fails closed;
+>   - 6 processes racing for one day budget admit exactly 16 reservations;
+>   - a crashed holder is recovered unverified;
+>   - a live process is left alone.
+> - Four new rules in `tests/boundaries.test.ts`.
+>
+> **Mutation checks** (`node scripts/mutation-check.ts`, 2026-12-04): 23 mutants, **22 killed,
+> 1 equivalent**. Killed:
+>
+> - each of the task, day and month limits removed;
+> - rounding down;
+> - dropping the margin;
+> - reserving the requested output instead of 1,500;
+> - releasing on timeout;
+> - duplicate settlement (code check and compare-and-set removed);
+> - `UNIQUE(request_id, kind)` removed, with and without the hash pin;
+> - local-time periods;
+> - skipping the opt-in in the guard, and in the provider registry;
+> - skipping the price model match;
+> - skipping the price effective date;
+> - a local request treated as cloud;
+> - a local ledger charge;
+> - bypassing the reservation boundary;
+> - allowing output above 1,500;
+> - recovering a live process's request;
+> - skipping the clock check;
+> - raising a ceiling.
+>
+> The equivalent mutant removes only the code's `state !== "in_flight"` check. The compare-and-set
+> `UPDATE … AND state = 'in_flight'` then refuses the second settlement with the same error.
+>
+> **Review issues** (design review section 14):
+>
+> | Issue | Status                                                                                                                                       |
+> | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+> | D1    | Fixed: reservation token                                                                                                                     |
+> | D2    | Fixed: refuse above 1,500                                                                                                                    |
+> | D3    | Fixed: process-aware recovery, not wired to startup                                                                                          |
+> | D4    | Fixed: one top-level transaction                                                                                                             |
+> | D5    | Fixed: counts above 10⁹ are kept unverified and flagged                                                                                      |
+> | D6    | Fixed: a refusal commits the task transition and its event                                                                                   |
+> | D7    | **Partly:** fails closed with `budget_clock` and the newest ledger time; no `doctor` diagnostic yet (nothing opens the store before phase 8) |
+> | D8    | Fixed: `settled_uusd` plus a consistency trigger                                                                                             |
+> | D9    | Fixed: commit `5eb391b`                                                                                                                      |
+> | D10   | **Partly:** revised estimator; calibration against reported counts is phase 6 work                                                           |
+>
+> **Owner follow-ups:**
+>
+> - confirm P8's tightening of ADR-029 ("configurable downwards");
+> - the Ollama early-stop consequence of P13;
+> - a price staleness warning (Q-3);
+> - a clock lock-out remedy (Q-7).
+>
+> **Not implemented:**
+>
+> - any cloud provider (phase 5);
+> - any caller of the guard (phase 7);
+> - startup wiring of recovery (phase 8);
+> - doctor and report output for budgets.
 
 |                   |                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

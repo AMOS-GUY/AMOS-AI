@@ -10,7 +10,9 @@ export function providerPolicies(config: AmosConfig): ProviderPolicy[] {
   return Object.entries(config.providers).map(([providerId, p]) => ({
     providerId,
     location: p.location,
-    enabled: p.enabled,
+    // Cloud opt-in (ADR-029 rule 1, ADR-038 P9): a cloud provider is enabled for the gate only
+    // when cloud.enabled is true as well. Local providers never need the opt-in.
+    enabled: p.enabled && (p.location === "local" || config.cloud.enabled),
     allowPersonalData: p.privacy.allowPersonalData,
     origin: new URL(p.baseUrl).origin,
   }));

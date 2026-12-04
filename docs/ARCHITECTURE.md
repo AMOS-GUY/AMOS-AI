@@ -168,7 +168,8 @@ AMOS-AI/
 │   ├── core/               # ✅ pure types + rules: errors, ids, task states, privacy gate, provider capabilities, permissions
 │   ├── config/             # ✅ schema, defaults, layered loading, env vars, secrets, platform paths
 │   ├── logging/            # ✅ structured JSON logger, redaction, file sink
-│   ├── storage/            # ✅ node:sqlite wrapper (private files, hardened connection) + migrations; ✅ M1a phase 3: conversations/tasks/messages/task_events repositories, recovery, pre-migration snapshots (ADR-037)
+│   ├── budget/             # ✅ M1a phase 4: integer µUSD money, UTC periods, dated prices, token estimator, the metered-request guard (ADR-038)
+│   ├── storage/            # ✅ node:sqlite wrapper (private files, hardened connection) + migrations; ✅ M1a phase 3: conversations/tasks/messages/task_events repositories, recovery, pre-migration snapshots (ADR-037); ✅ phase 4: model_requests + budget_ledger, reservation/settlement, process-aware recovery (ADR-038)
 │   ├── platform/           # ✅ M0.1 owner-only directories/files (POSIX permission model); SEC-02 ancestor checks (ADR-031)
 │   ├── net/                # ✅ M0.1 the single HTTP transport: enforced timeouts, cleared bodies only
 │   ├── cli/                # ✅ `amos` command: doctor, paths, config show
@@ -282,8 +283,16 @@ type StreamEvent =
   | { type: "text_delta"; text: string }
   | { type: "reasoning_delta"; text: string } // e.g. models that expose thinking
   | { type: "tool_call"; id: string; name: string; argumentsJson: string }
-  | { type: "usage"; inputTokens: number; outputTokens: number; cachedTokens?: number }
-  | { type: "done"; stopReason: "end" | "tool_calls" | "length" | "content_filter" }
+  | {
+      type: "usage";
+      inputTokens: number;
+      outputTokens: number;
+      cachedTokens?: number;
+    }
+  | {
+      type: "done";
+      stopReason: "end" | "tool_calls" | "length" | "content_filter";
+    }
   | { type: "error"; error: ProviderError };
 
 type ProviderErrorKind =
@@ -357,9 +366,11 @@ per vendor, so a new China-available provider needs only config. The M0 type for
 first (keeping a summary line), then summarise older turns with the current model; never drop the
 system prompt, safety rules or the user's current request.
 
-**Usage monitoring.** Every call writes a row to `usage` (provider, model, tokens, latency, cost
-estimate, outcome). Budgets are enforced from this ledger under the owner-approved **ultra-budget
-policy (ADR-029, planned for M1)**:
+**Usage monitoring.** Every model request writes a row to `model_requests` (provider, model, token
+estimate and reported counts, latency, outcome, and for cloud the price snapshot, reservation and
+settled cost). Cloud money moves only through the append-only `budget_ledger`. Budgets are enforced
+from this ledger under the owner-approved **ultra-budget policy (ADR-029; engine implemented in M1a
+phase 4, ADR-038)**:
 
 - defaults (definitions per C3):
   - 8,000 input and 1,500 output tokens **per model request**, for local and cloud models;
@@ -372,6 +383,13 @@ policy (ADR-029, planned for M1)**:
   usage the reservation stays booked and is marked "unverified". Retries, streaming and follow-ups
   cannot bypass this, and there are no unknown-price requests;
 - prices are owner-entered and never hard-coded.
+
+_Phase 4 (ADR-038):_ `src/budget/guard.ts` is the single entry point for a metered request. It
+checks the output limit, the input limit, the cloud opt-in, privacy and the price, reserves the
+worst case atomically, and then issues a single-use **budget reservation token**. For a cloud
+provider, the egress gate clears a body only with such a token, so no code path can send a cloud
+request without a committed reservation. The guard settles in `finally`. No cloud provider exists
+yet (phase 5), and nothing calls the guard until the agent loop (phase 7).
 
 **Secrets.** API keys come from environment variables or `~/.config/amos/secrets.env` (mode 0600,
 checked at startup). Config files reference keys by name (`apiKeyEnv: DEEPSEEK_API_KEY`), never by

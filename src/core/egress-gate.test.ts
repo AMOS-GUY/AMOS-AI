@@ -1,6 +1,7 @@
 /** F3 regression tests: the egress gate and its clearances, including bypass attempts. */
 import { describe, expect, it } from "vitest";
 import { Redactor } from "../logging/redact.ts";
+import { issueBudgetReservation } from "./budget-reservation.ts";
 import {
   type EgressClearance,
   EgressGate,
@@ -40,6 +41,27 @@ const policies: ProviderPolicy[] = [
   },
 ];
 const gate = new EgressGate(policies);
+
+/**
+ * These are privacy tests. Since phase 4 a cloud clearance also needs a budget reservation; each
+ * call here gets a fresh genuine one so the privacy rules are what is tested. The budget rule has
+ * its own tests (budget-reservation.test.ts).
+ */
+function authorize(
+  g: EgressGate,
+  providerId: string,
+  items: Parameters<EgressGate["authorizeForProvider"]>[1],
+  build: Parameters<EgressGate["authorizeForProvider"]>[2],
+): EgressClearance {
+  const budget = issueBudgetReservation({
+    requestId: "req_test",
+    taskId: "task_test",
+    providerId,
+    model: "m",
+    reservedMicroUsd: 1,
+  });
+  return g.authorizeForProvider(providerId, items, build, budget);
+}
 const asMessages = (contents: readonly unknown[]) => ({ messages: contents });
 
 function denied(fn: () => unknown, fragment?: string): AmosError {
@@ -56,11 +78,7 @@ function denied(fn: () => unknown, fragment?: string): AmosError {
 
 describe("EgressGate.authorizeForProvider", () => {
   it("issues a clearance holding exactly the serialised body, bound to the provider origin", () => {
-    const c = gate.authorizeForProvider(
-      "cloud-strict",
-      [{ label: "public", content: "hello" }],
-      asMessages,
-    );
+    const c = authorize(gate, "cloud-strict", [{ label: "public", content: "hello" }], asMessages);
     expect(c).toMatchObject({
       providerId: "cloud-strict",
       origin: "https://strict.example",
@@ -74,36 +92,27 @@ describe("EgressGate.authorizeForProvider", () => {
   it("refuses personal data for a provider that does not allow it", () => {
     denied(
       () =>
-        gate.authorizeForProvider(
-          "cloud-strict",
-          [{ label: "personal", content: "my notes" }],
-          asMessages,
-        ),
+        authorize(gate, "cloud-strict", [{ label: "personal", content: "my notes" }], asMessages),
       "allowPersonalData",
     );
     expect(
-      gate.authorizeForProvider("cloud-trusted", [{ label: "personal", content: "x" }], asMessages)
-        .label,
+      authorize(gate, "cloud-trusted", [{ label: "personal", content: "x" }], asMessages).label,
     ).toBe("personal");
   });
 
   it("keeps local_only data off cloud providers even when they allow personal data", () => {
     denied(() =>
-      gate.authorizeForProvider(
-        "cloud-trusted",
-        [{ label: "local_only", content: "x" }],
-        asMessages,
-      ),
+      authorize(gate, "cloud-trusted", [{ label: "local_only", content: "x" }], asMessages),
     );
     expect(
-      gate.authorizeForProvider("ollama", [{ label: "local_only", content: "x" }], asMessages)
-        .label,
+      authorize(gate, "ollama", [{ label: "local_only", content: "x" }], asMessages).label,
     ).toBe("local_only");
   });
 
   it("uses the most restrictive label of all items (one private item taints the request)", () => {
     denied(() =>
-      gate.authorizeForProvider(
+      authorize(
+        gate,
         "cloud-trusted",
         [
           { label: "public", content: "a" },
@@ -116,49 +125,44 @@ describe("EgressGate.authorizeForProvider", () => {
 
   it("never sends secrets, even to a local provider", () => {
     denied(
-      () => gate.authorizeForProvider("ollama", [{ label: "secret", content: "k" }], asMessages),
+      () => authorize(gate, "ollama", [{ label: "secret", content: "k" }], asMessages),
       "never",
     );
   });
 
   it("refuses unknown and disabled providers", () => {
     denied(
-      () =>
-        gate.authorizeForProvider(
-          "not-configured",
-          [{ label: "public", content: "x" }],
-          asMessages,
-        ),
+      () => authorize(gate, "not-configured", [{ label: "public", content: "x" }], asMessages),
       "Unknown provider",
     );
     denied(
-      () => gate.authorizeForProvider("off", [{ label: "public", content: "x" }], asMessages),
+      () => authorize(gate, "off", [{ label: "public", content: "x" }], asMessages),
       "disabled",
     );
   });
 
   it("refuses requests that declare no data, and items without valid labels", () => {
-    denied(() => gate.authorizeForProvider("cloud-trusted", [], asMessages), "declare");
-    denied(() => gate.authorizeForProvider("cloud-trusted", undefined as never, asMessages));
+    denied(() => authorize(gate, "cloud-trusted", [], asMessages), "declare");
+    denied(() => authorize(gate, "cloud-trusted", undefined as never, asMessages));
     denied(
-      () => gate.authorizeForProvider("ollama", [{ content: "unlabelled" } as never], asMessages),
+      () => authorize(gate, "ollama", [{ content: "unlabelled" } as never], asMessages),
       "no valid privacy label",
     );
     denied(() =>
-      gate.authorizeForProvider("ollama", [{ label: "PUBLIC", content: "x" } as never], asMessages),
+      authorize(gate, "ollama", [{ label: "PUBLIC", content: "x" } as never], asMessages),
     );
-    denied(() => gate.authorizeForProvider("ollama", [null as never], asMessages));
+    denied(() => authorize(gate, "ollama", [null as never], asMessages));
   });
 
   it("serialises at authorisation time, so later mutation cannot change what is sent", () => {
     const content = { text: "approved" };
-    const c = gate.authorizeForProvider("cloud-strict", [{ label: "public", content }], asMessages);
+    const c = authorize(gate, "cloud-strict", [{ label: "public", content }], asMessages);
     content.text = "swapped after the check";
     expect(c.body).toBe('{"messages":[{"text":"approved"}]}');
   });
 
   it("gives the body builder a frozen list of contents", () => {
-    gate.authorizeForProvider("cloud-strict", [{ label: "public", content: "a" }], (contents) => {
+    authorize(gate, "cloud-strict", [{ label: "public", content: "a" }], (contents) => {
       expect(Object.isFrozen(contents)).toBe(true);
       return contents;
     });
@@ -166,16 +170,11 @@ describe("EgressGate.authorizeForProvider", () => {
 
   it("rejects bodies that cannot be serialised", () => {
     denied(
-      () => gate.authorizeForProvider("cloud-strict", [{ label: "public", content: 1n }], (c) => c),
+      () => authorize(gate, "cloud-strict", [{ label: "public", content: 1n }], (c) => c),
       "serialised",
     );
     denied(
-      () =>
-        gate.authorizeForProvider(
-          "cloud-strict",
-          [{ label: "public", content: "x" }],
-          () => undefined,
-        ),
+      () => authorize(gate, "cloud-strict", [{ label: "public", content: "x" }], () => undefined),
       "serialised",
     );
   });
@@ -204,18 +203,12 @@ describe("EgressGate construction", () => {
     const mutable: ProviderPolicy = { ...(policies[0] as ProviderPolicy) };
     const g = new EgressGate([mutable]);
     (mutable as { allowPersonalData: boolean }).allowPersonalData = true;
-    denied(() =>
-      g.authorizeForProvider("cloud-strict", [{ label: "personal", content: "x" }], asMessages),
-    );
+    denied(() => authorize(g, "cloud-strict", [{ label: "personal", content: "x" }], asMessages));
   });
 });
 
 describe("verifyClearance (used by the transport)", () => {
-  const genuine = gate.authorizeForProvider(
-    "cloud-strict",
-    [{ label: "public", content: "x" }],
-    asMessages,
-  );
+  const genuine = authorize(gate, "cloud-strict", [{ label: "public", content: "x" }], asMessages);
 
   it("accepts a genuine clearance for its own origin", () => {
     expect(verifyClearance(genuine, new URL("https://strict.example/v1/chat"))).toBe(genuine);
@@ -233,11 +226,7 @@ describe("verifyClearance (used by the transport)", () => {
   });
 
   it("rejects a clearance used for another origin (local clearance sent to the cloud)", () => {
-    const local = gate.authorizeForProvider(
-      "ollama",
-      [{ label: "local_only", content: "x" }],
-      asMessages,
-    );
+    const local = authorize(gate, "ollama", [{ label: "local_only", content: "x" }], asMessages);
     denied(
       () => verifyClearance(local, new URL("https://trusted.example/v1")),
       "issued for http://127.0.0.1:11434",
@@ -258,7 +247,8 @@ describe("secret scanning (defence in depth against mislabelled data)", () => {
   it("refuses a body containing a known secret even when the data is labelled public", () => {
     const e = denied(
       () =>
-        scanned.authorizeForProvider(
+        authorize(
+          scanned,
           "cloud-trusted",
           [{ label: "public", content: `my key is ${key}` }],
           asMessages,
@@ -271,19 +261,15 @@ describe("secret scanning (defence in depth against mislabelled data)", () => {
 
   it("also detects secrets after JSON escaping", () => {
     denied(
-      () =>
-        scanned.authorizeForProvider("ollama", [{ label: "public", content: quoted }], asMessages),
+      () => authorize(scanned, "ollama", [{ label: "public", content: quoted }], asMessages),
       "known secret",
     );
   });
 
   it("passes ordinary data", () => {
     expect(
-      scanned.authorizeForProvider(
-        "cloud-trusted",
-        [{ label: "public", content: "hello" }],
-        asMessages,
-      ).label,
+      authorize(scanned, "cloud-trusted", [{ label: "public", content: "hello" }], asMessages)
+        .label,
     ).toBe("public");
   });
 });
