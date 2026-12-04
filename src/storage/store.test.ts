@@ -8,7 +8,7 @@ import { tempDir } from "../../tests/helpers.ts";
 import { AmosError } from "../core/errors.ts";
 import { currentVersion, type Migration } from "./migrate.ts";
 import { MIGRATIONS } from "./migrations.ts";
-import { openDatabase } from "./sqlite.ts";
+import { openDatabase, transaction } from "./sqlite.ts";
 import { openStore, snapshotFileName } from "./store.ts";
 
 const posixOnly = process.platform === "win32" ? it.skip : it;
@@ -56,7 +56,11 @@ describe("openStore", () => {
     const { file, snapshotDir } = setup();
     const { db } = await openStore({ file, snapshotDir, migrations: v1 });
     const insert = db.prepare("INSERT INTO notes VALUES (?)");
-    for (let i = 0; i < 300; i++) insert.run("x".repeat(200));
+    // One transaction, not 300: with synchronous = FULL every commit is a disk sync, and 300 of
+    // them took up to 5.6 s on the Windows CI runner (run 47165590284). Only the data matters here.
+    transaction(db, () => {
+      for (let i = 0; i < 300; i++) insert.run("x".repeat(200));
+    });
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     db.close();
     const fd = fs.openSync(file, "r+");
