@@ -138,6 +138,17 @@ describe("single home for each sensitive capability", () => {
     ).toEqual([]);
   });
 
+  it("only the reviewed provider engines build request bodies at the egress gate (ADR-039)", () => {
+    // A new provider either uses the cloud engine (which always passes the budget token) or is
+    // added here deliberately, after review.
+    expect(
+      offenders(
+        (f) => /\.authorizeForProvider\s*\(/.test(f.text),
+        ["src/providers/ollama.ts", "src/providers/chat-completions.ts"],
+      ),
+    ).toEqual([]);
+  });
+
   it("money and prices are never parsed as floating point", () => {
     expect(
       offenders(
