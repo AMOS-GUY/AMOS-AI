@@ -1018,3 +1018,28 @@ cloud provider will still receive nothing unless `cloud.enabled` is true and the
 - retries and the circuit breaker (phase 7);
 - real-API confirmation (phase 6);
 - tools and structured output (later milestones).
+
+**Phase 4 follow-through review (2026-12-05).** I re-read the phase 4 engine against the mission's
+list. Only one code change resulted (the over-limit settlement above). Policy is unchanged.
+
+- **Ceilings.** $0.05 per task, $0.10 per day and $2.00 per month; 8,000 input and 1,500 output
+  tokens; cloud off by default. All unchanged. **Whether limits may only be lowered (P8) remains
+  an unresolved owner decision.** The implementation is preserved as it is.
+- **Guard bypass.** A future provider cannot skip the reservation. The gate refuses a cloud body
+  without a genuine, unused token. The new boundary rule limits `authorizeForProvider` to reviewed
+  engines. `cloud-guard.test.ts` checks both real providers through the guard.
+- **Estimator.** Still uncalibrated. Phase 6 should compare its estimates with reported counts.
+  The 20% margin is the only protection against an underestimate.
+- **Conservative accounting.** Unknown usage keeps the full reservation. Partial or invalid usage
+  is treated as unknown. Prompt-cache discounts are ignored. Reported over-limit output is booked
+  as an overrun.
+- **Recovery across processes.** It is pid-based and not wired to startup. Pid reuse can make a
+  dead request look alive, which keeps its reservation (the safe direction). Wiring waits for the
+  phase 8 single-instance lock.
+- **Budget reset.** Deleting the database or changing `AMOS_DATA_DIR` still resets the budget.
+  This is accepted for M1, with the provider console limit as the backstop. Any stronger remedy
+  is an owner decision.
+- **Clock anomalies.** A backwards clock fails closed (`budget_clock`). A corrected forward jump
+  pauses cloud use until real time catches up (Q-7, no remedy in M1).
+- **Ollama output limit.** The estimator-based stop can end a local answer early (P13; local, no
+  money). Over-limit reported output from Ollama is an error. Still an owner question.

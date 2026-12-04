@@ -281,7 +281,7 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 >
 > **Not implemented:**
 >
-> - any cloud provider (phase 5);
+> - any cloud provider (phase 5, since added: ADR-039);
 > - any caller of the guard (phase 7);
 > - startup wiring of recovery (phase 8);
 > - doctor and report output for budgets.
@@ -299,6 +299,47 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 | **Open**          | Token estimator implementation (script-aware heuristic; no tokenizer dependency without a decision); currency precision (recommended: integer micro-dollars)                                                                                                                                                                                                                          |
 
 ## Phase 5 — DeepSeek and Model Studio implementations (fake servers only)
+
+> **Implemented (2026-12-05), ADR-039, branch `feat/m1a-phase5-cloud-providers`.** It was built
+> under the owner's autonomous-mission authorisation of 2026-12-05: **fake servers only**, with no
+> real request, no real key and no spending. On Windows (dev PC, Node 24.18.0), `npm run check`
+> passes with 686 passed and 24 skipped (41 files), and the secret scan of 127 files found nothing.
+> The mutation script has 38 mutants: 37 are killed and 1 is equivalent (documented). **There is no
+> ThinkPad run.** The CI results are in [STATUS.md](STATUS.md).
+>
+> - **5a engine** (`src/providers/chat-completions.ts`, `sse.ts`):
+>   - one chat-completions engine plus a per-provider dialect;
+>   - the key is checked before the gate spends the reservation token;
+>   - bodies are built only in the gate;
+>   - sanitised errors and a bounded `Retry-After`;
+>   - strict usage reporting and strict stream completion;
+>   - a client-side stop that counts reasoning text;
+>   - opt-in health.
+> - **5b providers** (`src/providers/deepseek.ts`, `model-studio.ts`): error and finish-reason
+>   tables from the public documentation, each an assumption for phase 6.
+> - **5c guard** (`src/budget/guard.ts`): a provider error that carries reported usage (output over
+>   the limit) is settled from that usage, so an overrun is booked rather than hidden.
+> - **5d tests** (171 new):
+>   - `cloud-providers.test.ts`: 128, run for both providers;
+>   - `cloud-guard.test.ts`: 20, through the real guard and ledger;
+>   - `deepseek.test.ts`: 6;
+>   - `model-studio.test.ts`: 11;
+>   - `sse.test.ts`: 6;
+>   - a new boundary rule: only reviewed engines call `authorizeForProvider`;
+>   - 15 `p5-*` mutants, all killed.
+>
+> **Changed from the table below:** retries, "retry only before the first byte" and the circuit
+> breaker are **not** in the providers. A retry needs a new reservation, so they belong to the
+> phase 7 router. Providers pass on `Retry-After` and make exactly one request. Tool-call fragments
+> are not handled, because AMOS sends no tools in M1. A `tool_calls` finish is refused.
+>
+> **Not implemented:**
+>
+> - any real request (phase 6);
+> - constructing providers from config (phase 7 router);
+> - releasing a reservation whose token was never spent (needs migration 4; the reservation is
+>   kept, the safe direction);
+> - `enable_thinking` control.
 
 |                   |                                                                                                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
