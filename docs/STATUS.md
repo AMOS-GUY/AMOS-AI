@@ -1,6 +1,6 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-05 (M1a phase 5 — DeepSeek and Model Studio providers — implemented against fake servers only; Windows verified, CI on the PR, ThinkPad run pending; ADR-039)_
+_Last updated: 2026-12-05 (M1a phase 6 authorised and prepared: thinking off, verified prices, smoke harness; no real cloud request yet, waiting for owner config and keys; ADR-040)_
 
 ## Current phase
 
@@ -217,7 +217,9 @@ Phase 4 leaves these for you:
    `num_predict`. Keep it (ADR-035 literal), or loosen it for local providers only.
 4. **Price staleness (Q-3)** and a **clock lock-out remedy (Q-7)**: there are none in M1 unless you
    ask for them.
-5. **Phase 6 authorisation:** one minimal, budgeted real request per cloud provider, with your key,
+5. **Phase 6 (authorised 2026-12-05, prepared):** add `config.yaml` and the keys as in
+   [PHASE6_CLOUD_SMOKE.md](PHASE6_CLOUD_SMOKE.md), then run the smoke commands one provider at a
+   time. Original note — **Phase 6 authorisation:** one minimal, budgeted real request per cloud provider, with your key,
    your dated prices and `cloud.enabled: true` only for the test. It confirms the assumptions listed
    in ADR-039. Phase 5 itself was authorised on 2026-12-05 and is done.
 6. **Limits only lowered (P8):** still **unresolved**. The implementation is unchanged (config may

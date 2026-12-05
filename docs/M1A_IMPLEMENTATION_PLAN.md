@@ -357,6 +357,15 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 
 ## Phase 6 — Controlled real provider smoke tests (needs explicit authorisation)
 
+> **Authorised 2026-12-05; prepared, no real request yet (ADR-040).**
+>
+> - Official docs and prices were verified for `deepseek-flash` and `qwen-flash` (International).
+> - Thinking is turned off on every request.
+> - `scripts/cloud-smoke.ts` was added and tested against fake servers: 16 tests and 6 mutants,
+>   all killed.
+> - The real steps wait for your config and keys. Runbook:
+>   [PHASE6_CLOUD_SMOKE.md](PHASE6_CLOUD_SMOKE.md).
+
 |                   |                                                                                                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Goal**          | Replace assumptions with evidence                                                                                                                                |
