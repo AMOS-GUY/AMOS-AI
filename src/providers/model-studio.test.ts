@@ -81,6 +81,14 @@ async function failure(promise: Promise<unknown>): Promise<AmosError> {
 }
 
 describe("Model Studio dialect", () => {
+  it("turns thinking off on every request, with fixed fields that cannot touch the core ones", () => {
+    expect(MODEL_STUDIO_DIALECT.requestExtras).toEqual({ enable_thinking: false });
+    expect(Object.isFrozen(MODEL_STUDIO_DIALECT.requestExtras)).toBe(true);
+    for (const core of ["model", "messages", "max_tokens", "stream", "stream_options"]) {
+      expect(Object.keys(MODEL_STUDIO_DIALECT.requestExtras)).not.toContain(core);
+    }
+  });
+
   it.each<[number, string, string]>([
     [400, "data_inspection_failed", "content_filter"],
     [400, "DataInspectionFailed", "content_filter"],

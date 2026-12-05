@@ -27,7 +27,7 @@ import { sseData } from "./sse.ts";
  * APIs:
  *
  *   POST {baseUrl}/chat/completions
- *     { model, messages: [{ role, content }], max_tokens, stream, stream_options? }
+ *     { ...dialect extras, model, messages: [{ role, content }], max_tokens, stream, stream_options? }
  *     Authorization: Bearer <key>
  *   GET  {baseUrl}/models            (health only; never carries user data)
  *
@@ -78,6 +78,13 @@ export interface ChatDialect {
   errorKind(status: number, code: string | undefined): ProviderErrorKind;
   /** Map a `finish_reason` to AMOS's finish reason, an error kind, or null if unknown. */
   finishReason(reason: string): FinishMapping;
+  /**
+   * Fixed, provider-specific body fields sent with every request (phase 6, ADR-040): they turn
+   * "thinking" off, because neither provider documents that max_tokens bounds reasoning output,
+   * and the budget reservation assumes at most max_tokens of output. They can never replace the
+   * core fields (model, messages, max_tokens, stream), which are written after them.
+   */
+  readonly requestExtras: Readonly<Record<string, unknown>>;
 }
 
 export interface SecretSource {
@@ -379,6 +386,7 @@ class ChatCompletionsProvider implements ModelProvider {
       this.id,
       items,
       (contents) => ({
+        ...this.#dialect.requestExtras,
         model: request.model,
         messages: contents,
         max_tokens: request.maxOutputTokens,

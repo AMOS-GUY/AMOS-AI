@@ -33,6 +33,9 @@ const AUTH_CODES = new Set(["InvalidApiKey", "invalid_api_key"]);
 export const MODEL_STUDIO_DIALECT: ChatDialect = Object.freeze({
   kind: "model-studio",
   name: "Model Studio",
+  // Some Qwen models think by default (official docs, 2026-12-05) and the docs do not say that
+  // max_tokens bounds thinking output, so AMOS turns it off explicitly (ADR-040).
+  requestExtras: Object.freeze({ enable_thinking: false }),
   errorKind(status: number, code: string | undefined): ProviderErrorKind {
     if (code !== undefined) {
       if (CONTENT_FILTER_CODES.has(code)) return "content_filter";

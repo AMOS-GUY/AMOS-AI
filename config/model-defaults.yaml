@@ -22,9 +22,12 @@
 version: 1
 models:
   - provider: deepseek
-    model: deepseek-chat
+    model: deepseek-flash
     status: provisional
-    source: Model name from the repository config example; capabilities not verified.
+    source: >-
+      Model name from DeepSeek's official Models & Pricing page (read 2026-12-05), which lists
+      deepseek-flash and deepseek-v4-pro and no longer lists deepseek-chat. Capabilities are AMOS's
+      own lower bounds; AMOS sends thinking disabled (ADR-040). Not yet verified by a real request.
     capabilities:
       contextWindow: 8000 # lower bound matching AMOS's own per-request input cap (ADR-029)
       maxOutputTokens: 1500 # matches the per-request output cap
@@ -33,9 +36,12 @@ models:
       structuredOutput: none
 
   - provider: model-studio
-    model: qwen-plus
+    model: qwen-flash
     status: provisional
-    source: Model name from Alibaba Model Studio documentation; not verified by AMOS.
+    source: >-
+      Model name from Alibaba Model Studio's official model and pricing pages (read 2026-12-05);
+      hybrid thinking, off by default, and AMOS sends enable_thinking false (ADR-040). Not yet
+      verified by a real request.
     capabilities:
       contextWindow: 8000
       maxOutputTokens: 1500
