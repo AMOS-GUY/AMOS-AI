@@ -318,6 +318,49 @@ const M: readonly Mutant[] = [
     repl: "",
     tests: ["src/providers/model-studio.test.ts"],
   },
+  // Phase 6 (ADR-040): thinking is turned off on every request, and the harness stays safe.
+  {
+    id: "p6-engine-drops-request-extras",
+    file: CC,
+    find: "        ...this.#dialect.requestExtras,\n",
+    repl: "",
+    tests: [CLOUD],
+  },
+  {
+    id: "p6-extras-override-core-fields",
+    file: CC,
+    find: "        ...this.#dialect.requestExtras,\n        model: request.model,\n        messages: contents,\n        max_tokens: request.maxOutputTokens,\n",
+    repl: "        model: request.model,\n        messages: contents,\n        max_tokens: request.maxOutputTokens,\n        ...this.#dialect.requestExtras,\n        ...{ max_tokens: 4096 },\n",
+    tests: [CLOUD],
+  },
+  {
+    id: "p6-deepseek-thinking-left-on",
+    file: "src/providers/deepseek.ts",
+    find: 'thinking: Object.freeze({ type: "disabled" })',
+    repl: 'thinking: Object.freeze({ type: "enabled" })',
+    tests: [CLOUD, "src/providers/deepseek.test.ts"],
+  },
+  {
+    id: "p6-model-studio-thinking-left-default",
+    file: "src/providers/model-studio.ts",
+    find: "requestExtras: Object.freeze({ enable_thinking: false })",
+    repl: "requestExtras: Object.freeze({})",
+    tests: [CLOUD, "src/providers/model-studio.test.ts"],
+  },
+  {
+    id: "p6-smoke-sends-without-real-flag",
+    file: "scripts/cloud-smoke.ts",
+    find: "if (SENDS.has(o.command) && !o.real) {",
+    repl: "if (false) {",
+    tests: ["tests/cloud-smoke.test.ts"],
+  },
+  {
+    id: "p6-smoke-bad-key-sends-the-real-key",
+    file: "scripts/cloud-smoke.ts",
+    find: 'o.command === "bad-key" ? substituteKey(rt, providerConfig, INVALID_KEY) : rt.secrets;',
+    repl: "rt.secrets;",
+    tests: ["tests/cloud-smoke.test.ts"],
+  },
 ];
 
 const VITEST = path.join("node_modules", "vitest", "vitest.mjs");

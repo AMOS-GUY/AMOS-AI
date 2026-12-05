@@ -71,6 +71,14 @@ const req = (model = "deepseek-chat"): ProviderRequest => ({
 });
 
 describe("DeepSeek dialect", () => {
+  it("turns thinking off on every request, with fixed fields that cannot touch the core ones", () => {
+    expect(DEEPSEEK_DIALECT.requestExtras).toEqual({ thinking: { type: "disabled" } });
+    expect(Object.isFrozen(DEEPSEEK_DIALECT.requestExtras)).toBe(true);
+    for (const core of ["model", "messages", "max_tokens", "stream", "stream_options"]) {
+      expect(Object.keys(DEEPSEEK_DIALECT.requestExtras)).not.toContain(core);
+    }
+  });
+
   it("maps 402 (insufficient balance) to quota and 422 to invalid_request", () => {
     expect(DEEPSEEK_DIALECT.errorKind(402, undefined)).toBe("quota");
     expect(DEEPSEEK_DIALECT.errorKind(422, undefined)).toBe("invalid_request");

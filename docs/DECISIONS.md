@@ -1044,3 +1044,66 @@ list. Only one code change resulted (the over-limit settlement above). Policy is
   pauses cloud use until real time catches up (Q-7, no remedy in M1).
 - **Ollama output limit.** The estimator-based stop can end a local answer early (P13; local, no
   money). Over-limit reported output from Ollama is an error. Still an owner question.
+
+## ADR-040 Phase 6 preparation: thinking off, verified prices, smoke harness — adopted (2026-12-05)
+
+The owner authorised phase 6 (real, budgeted requests) on 2026-12-05, within the existing limits:
+$0.05 per task, $0.10 per day and $2.00 per month; 8,000 input and 1,500 output tokens; no retries
+or fallback. **No real request has been made yet.** On the dev PC there is no AMOS config
+directory, no `secrets.env` and no key in the environment, so the connection steps wait for the
+owner (runbook: [PHASE6_CLOUD_SMOKE.md](PHASE6_CLOUD_SMOKE.md)).
+
+**Official documentation, read 2026-12-05** (provider pages only; the price tables were checked
+directly on the pages):
+
+- **DeepSeek.** Source: `api-docs.deepseek.com` (Models & Pricing, Chat Completions, Thinking
+  Mode, Error Codes). No last-updated date is shown.
+  - Base URL `https://api.deepseek.com`, `POST /chat/completions`, `Authorization: Bearer`.
+  - Models are `deepseek-flash` (DeepSeek-V4.1-Flash-1017) and `deepseek-v4-pro`. `deepseek-chat`
+    is no longer listed.
+  - Thinking is **on by default** and is turned off with `{"thinking": {"type": "disabled"}}`.
+  - `deepseek-flash`, per 1M tokens, peak / off-peak:
+    - input (cache miss) $0.30 / $0.15;
+    - input (cache hit) $0.006 / $0.003;
+    - output $1.20 / $0.60.
+    - Peak hours are 01:00–04:00 and 06:00–10:00 UTC, Monday to Friday.
+  - The page states no effective date.
+- **Model Studio.** Source: `alibabacloud.com/help/en/model-studio/` (OpenAI compatibility, last
+  updated 2026-11-24; model pricing, 2026-12-05; deep thinking, 2026-12-04; error codes,
+  2026-12-03; API keys, 2026-12-03).
+  - Keys are region-specific.
+  - The International (Singapore) base URL is the workspace domain
+    `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`. The legacy
+    `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` "remains available".
+  - `qwen-flash` (International):
+    - $0.05 input and $0.40 output per 1M tokens, for requests of 0–256K input tokens;
+    - hybrid thinking, off by default; turned off explicitly with `enable_thinking: false`.
+  - Prices differ by region, so the configured price must match the key's region.
+
+**Decisions:**
+
+1. **Thinking is always off** (dialect `requestExtras`, written before the core fields so they
+   cannot be overridden). Neither provider documents that `max_tokens` bounds reasoning tokens,
+   and DeepSeek's thinking-mode default output is 64K tokens (about $0.077 at peak), above the
+   $0.05 task cap. A request whose worst case cannot be priced is not sent.
+2. **Prices** in config are the **higher** (peak, cache-miss) rates. The effective date is the
+   date they were read (2026-12-05). Settlement can only over-charge off-peak and cache-hit
+   requests. If a provider changes prices, the owner must add a new dated entry; there is no
+   staleness warning (Q-3).
+3. **`scripts/cloud-smoke.ts`** is the only way phase 6 sends:
+   - one provider and one request per run;
+   - `--real` is required to send;
+   - fixed public prompts, with `maxOutputTokens` of 16 or 8;
+   - the real config, SecretStore, egress gate, guard and ledger;
+   - the key is never printed, and the database and logs are checked for it afterwards.
+   - `plan` and `offline-checks` never use the network.
+4. **What runs only against fakes:** timeout, cancellation, oversized and malformed responses
+   are covered by the fake-server suites (ADR-039), not by deliberately failing real requests.
+   The real checks are one completion, one output-limit request (8 tokens) and one bad-key
+   request per provider. The bad-key request is free at the provider, but its reservation stays
+   booked as unverified.
+
+**Found while preparing (not changed):** a privacy refusal (`local_only` data for a cloud
+provider) reserves and sends nothing, but leaves the task `running`. ADR-038 says refusals at
+steps 1–6 fail the task. Whether a privacy refusal should fail the task, or let the phase 7 router
+try a local model, is left to phase 7.

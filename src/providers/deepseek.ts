@@ -25,6 +25,9 @@ import {
 export const DEEPSEEK_DIALECT: ChatDialect = Object.freeze({
   kind: "deepseek",
   name: "DeepSeek",
+  // Thinking is on by default (official docs, 2026-12-05) and the docs do not say that max_tokens
+  // bounds the chain of thought, so AMOS turns it off (ADR-040).
+  requestExtras: Object.freeze({ thinking: Object.freeze({ type: "disabled" }) }),
   errorKind(status: number, _code: string | undefined): ProviderErrorKind {
     if (status === 401 || status === 403) return "auth";
     if (status === 402) return "quota";

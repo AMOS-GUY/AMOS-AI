@@ -41,11 +41,23 @@ interface Variant {
   readonly kind: "deepseek" | "model-studio";
   readonly path: string;
   readonly create: typeof createDeepSeekProvider;
+  /** The dialect's fixed fields that turn thinking off (ADR-040). */
+  readonly extras: Record<string, unknown>;
 }
 
 const VARIANTS: Variant[] = [
-  { kind: "deepseek", path: "", create: createDeepSeekProvider },
-  { kind: "model-studio", path: "/compatible-mode/v1", create: createModelStudioProvider },
+  {
+    kind: "deepseek",
+    path: "",
+    create: createDeepSeekProvider,
+    extras: { thinking: { type: "disabled" } },
+  },
+  {
+    kind: "model-studio",
+    path: "/compatible-mode/v1",
+    create: createModelStudioProvider,
+    extras: { enable_thinking: false },
+  },
 ];
 
 interface SetupOptions {
@@ -166,6 +178,7 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       expect(r?.headers["content-type"]).toBe("application/json");
       expect(r?.headers["accept"]).toBe("application/json");
       expect(JSON.parse(r?.body ?? "")).toEqual({
+        ...v.extras,
         model: "chat",
         messages: [
           { role: "system", content: "You are terse." },
@@ -186,6 +199,7 @@ describe.each(VARIANTS)("$kind provider", (v) => {
       const [r] = t.server.seen;
       expect(r?.headers["accept"]).toBe("text/event-stream");
       expect(JSON.parse(r?.body ?? "")).toMatchObject({
+        ...v.extras,
         stream: true,
         stream_options: { include_usage: true },
       });
