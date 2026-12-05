@@ -1,6 +1,6 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-05 (M1a phase 6: first real DeepSeek request returned HTTP 402 insufficient balance — key accepted, no completion, $0.001814 reservation kept as unverified; DeepSeek not yet connected; ADR-040)_
+_Last updated: 2026-12-05 (M1a phase 6: DeepSeek 402 insufficient balance, not connected; Model Studio switched to China (Beijing), configured and offline-checked, no real request; ADR-040)_
 
 ## Current phase
 

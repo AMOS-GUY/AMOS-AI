@@ -124,7 +124,14 @@ Each output line contains no secret, so you can share the output.
 
 ## 5. Model Studio: real requests
 
-Only if DeepSeek showed no defect. Use the same steps with `--provider qwen --model qwen-flash`.
+Use **China (Beijing)** (owner decision, 2026-12-05; ADR-040):
+
+- base URL `https://dashscope.aliyuncs.com/compatible-mode/v1`;
+- a key created in the **Beijing** region;
+- price `qwen-flash` at $0.03 input / $0.25 output (¥0.15 / ¥1.50 converted at 6.0 CNY per USD).
+
+Replace the Singapore `qwen` entry in the template above accordingly. Then use the same steps with
+`--provider qwen --model qwen-flash`, **only after you explicitly authorise the first request**.
 
 ## What each check proves
 
