@@ -365,6 +365,9 @@ yet; names follow ARCHITECTURE §4. Where the design is not yet decided, the pla
 >   all killed.
 > - The real steps wait for your config and keys. Runbook:
 >   [PHASE6_CLOUD_SMOKE.md](PHASE6_CLOUD_SMOKE.md).
+> - **DeepSeek, 2026-12-05:** one real request returned HTTP 402 (insufficient balance). The key
+>   was accepted, but there was no completion, so DeepSeek is not connected. The reservation of
+>   $0.001814 was kept as unverified. Next: add credit, then one `complete` (ADR-040).
 
 |                   |                                                                                                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |

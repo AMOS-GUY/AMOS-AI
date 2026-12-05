@@ -1107,3 +1107,30 @@ directly on the pages):
 provider) reserves and sends nothing, but leaves the task `running`. ADR-038 says refusals at
 steps 1–6 fail the task. Whether a privacy refusal should fail the task, or let the phase 7 router
 try a local model, is left to phase 7.
+
+**First real DeepSeek request (2026-12-05 09:35 UTC, owner-authorised).** This was one
+`scripts/cloud-smoke.ts complete` request:
+
+- `deepseek-flash`, `https://api.deepseek.com`;
+- thinking disabled;
+- `max_tokens` 16;
+- fixed public prompt.
+
+Before sending, the official price page was re-read (unchanged), the key's presence and format were
+checked without showing it, and `plan` and `offline-checks` passed with 0 network requests.
+
+**Result: HTTP 402 Insufficient Balance.** The key was accepted (not 401), but the account has no
+credit, so no completion was generated and **DeepSeek is not yet connected**.
+
+- AMOS mapped the 402 to `quota`, with a sanitised message.
+- No usage was reported. The guard reserved $0.001814 before egress (44 conservative input tokens
+  plus 1,500 output tokens at the configured peak price) and settled it as `unverified`, keeping
+  the full reservation (ADR-038).
+- The budget left is $0.098186 today and $1.998186 this month.
+- There was 1 request and no retry.
+- Cloud was turned off again in the same command. A later `--real` run was refused with
+  `cloud_disabled` and no ledger row.
+- The key was not found in the 132 tracked files, the Git history, the config, the database or
+  the logs.
+
+Next step: the owner adds credit, then exactly one `complete` request again.
