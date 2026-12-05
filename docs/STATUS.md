@@ -1,6 +1,6 @@
 # AMOS AI — Development status
 
-_Last updated: 2026-12-05 (M1a phase 6 authorised and prepared: thinking off, verified prices, smoke harness; no real cloud request yet, waiting for owner config and keys; ADR-040)_
+_Last updated: 2026-12-05 (M1a phase 6: first real DeepSeek request returned HTTP 402 insufficient balance — key accepted, no completion, $0.001814 reservation kept as unverified; DeepSeek not yet connected; ADR-040)_
 
 ## Current phase
 
@@ -185,6 +185,7 @@ passed, 1 skipped).
 | 2026-12-04 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47281139715 on `d72b2b4` (M1a phase 4, PR #2, merged as `e22c3de`) | all steps passed on both — Ubuntu 537 passed, 1 skipped; Windows 514 passed, 24 skipped; secret scan 117 files, no findings |
 | 2026-12-05 | Windows, Node 24.18.0 | M1a phase 5: `npm run check`; full mutation script (38 mutants) | pass — 686 passed, 24 skipped (41 files); secret scan 127 files, no findings; 37 mutants killed, 1 equivalent. Fake servers only |
 | 2026-12-05 | GitHub Actions ubuntu-24.04 + windows-latest | CI run 47402745606 on `08afe80` (M1a phase 5, PR #4) | all steps passed on both — Ubuntu 709 passed, 1 skipped; Windows 686 passed, 24 skipped; secret scan 128 files, no findings |
+| 2026-12-05 | Dev PC → api.deepseek.com (owner-authorised) | phase 6: 1 real `complete` request, `deepseek-flash`, thinking off, max_tokens 16 | **HTTP 402 insufficient balance**: key accepted, no completion; usage unavailable; $0.001814 reserved and kept as unverified; cloud disabled again; key not in repo, history, DB or logs |
 | 2026-12-05 | Windows, Node 24.18.0 | PR #4 review fix (SSE split CRLF across an empty chunk, +1 test) | pass — 687 passed, 24 skipped (41 files); secret scan 128 files, no findings |
 
 ## Environment findings (dev machine, 2026-11-20)
