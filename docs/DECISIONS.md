@@ -1134,3 +1134,28 @@ credit, so no completion was generated and **DeepSeek is not yet connected**.
   the logs.
 
 Next step: the owner adds credit, then exactly one `complete` request again.
+
+**Model Studio: China (Beijing) chosen (owner, 2026-12-05).** The owner's existing Aliyun account
+(China site) is used, so the region is China (Beijing) instead of International. Official sources,
+read 2026-12-05:
+
+- **Endpoint.** The OpenAI-compatible DashScope domain
+  `https://dashscope.aliyuncs.com/compatible-mode/v1`. It accepts a key from any Beijing workspace
+  (Base URL overview, updated 2026-10-11). The workspace domain
+  `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` is an alternative. Keys
+  are region-specific.
+- **Model.** `qwen-flash` is listed for China (Beijing) (equivalent to `qwen-flash-2025-07-28`).
+  Thinking is hybrid and off by default. AMOS sends `enable_thinking: false` anyway.
+- **Price.** Thinking and non-thinking modes cost the same:
+  - `help.aliyun.com/zh/model-studio/model-pricing` (updated 2026-12-04): ¥0.15 input and ¥1.50
+    output per 1M tokens, 0–128K input tier, no free quota;
+  - the international page's China (Beijing) tab: $0.022 / $0.216.
+- **Configured price.** The account is billed in CNY and AMOS budgets in USD. The price is
+  converted at a deliberately unfavourable 6.0 CNY per USD and rounded up to **$0.03 input /
+  $0.25 output**, so AMOS over-estimates every request. The worst-case reservation is $0.000377.
+  The USD ceilings are AMOS's own estimate; the real bill is in CNY.
+- **No code change.** The provider takes the region from `baseUrl`, and the existing Model Studio
+  dialect and error-code tables apply.
+- **Offline checks** (`plan` and `offline-checks` for `qwen`) passed with 0 network requests while
+  the key was still missing. No real Model Studio request has been made; the first one waits for
+  the owner's explicit authorisation.
